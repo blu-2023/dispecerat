@@ -1,5 +1,8 @@
 import { prisma } from "@/lib/prisma";
-import { eventTypeOf, normalizeRole, normalizeSteps, normalizeTriggers, pickProcedure } from "@/lib/procedures";
+import {
+  eventTypeOf, normalizeRole, normalizeSteps, normalizeTriggers, parseLog, parseSteps, pickProcedure,
+  type LogEntry, type ProcedureLog,
+} from "@/lib/procedures";
 
 // Server-side: procedures and contacts from the database, request validation.
 
@@ -15,6 +18,36 @@ export async function loadContacts(organizationId: string, siteId: string | null
     where: { organizationId, OR: [{ siteId: null }, ...(siteId ? [{ siteId }] : [])] },
     orderBy: [{ siteId: { sort: "desc", nulls: "last" } }, { position: "asc" }, { createdAt: "asc" }],
   });
+}
+
+/** A detection with its procedure log (a fresh snapshot of the matching procedure if none yet). */
+export async function detectionProcedure(id: string, organizationId: string) {
+  const d = await prisma.cameraDetection.findFirst({
+    where: { id, camera: { organizationId } },
+    include: { camera: { select: { siteId: true } } },
+  });
+  if (!d) return null;
+  let log = parseLog(d.procedureLog);
+  if (!log) {
+    const p = await loadProcedureFor(organizationId, d.label, d.camera.siteId);
+    log = {
+      procedureId: p?.id ?? null,
+      name: p?.name ?? "",
+      steps: p ? parseSteps(p.steps) : [],
+      ackTargetS: p?.ackTargetS ?? 60,
+      closeTargetS: p?.closeTargetS ?? 600,
+      log: [],
+    };
+  }
+  return { d, log };
+}
+
+/** Adds entries to an alert's log (system events: crew sent / arrived …). */
+export async function appendProcedureLog(detectionId: string, organizationId: string, entries: LogEntry[]) {
+  const x = await detectionProcedure(detectionId, organizationId);
+  if (!x || !entries.length) return;
+  const next: ProcedureLog = { ...x.log, log: [...x.log.log, ...entries].slice(-500) };
+  await prisma.cameraDetection.update({ where: { id: detectionId }, data: { procedureLog: JSON.stringify(next) } });
 }
 
 function seconds(v: unknown, def: number) {

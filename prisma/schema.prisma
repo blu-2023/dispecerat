@@ -53,6 +53,8 @@ model Organization {
   shiftHandovers ShiftHandover[]
   procedures        Procedure[]
   emergencyContacts EmergencyContact[]
+  crews             Crew[]
+  dispatches        Dispatch[]
 }
 
 model User {
@@ -127,6 +129,9 @@ model Site {
   services           String?
   notes              String?
   sekaAccountCode    String?  // cod cont SEKA pentru mapare automată alarme
+  // GPS position of the site (crew map, distance / ETA of the crews).
+  lat                Float?
+  lng                Float?
   active             Boolean  @default(true)
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
@@ -141,6 +146,7 @@ model Site {
   tickets      Ticket[]
   procedures        Procedure[]
   emergencyContacts EmergencyContact[]
+  dispatches        Dispatch[]
 }
 
 model Camera {
@@ -671,4 +677,57 @@ model EmergencyContact {
   site         Site?        @relation(fields: [siteId], references: [id], onDelete: Cascade)
 
   @@index([organizationId, siteId])
+}
+
+// Intervention crew (patrol car). Its phone sends the position: the crew page
+// /crew/<token> in the browser, or a GPS app on the OsmAnd protocol (Traccar
+// Client) to /api/crew/position?id=<token>&lat=…&lon=….
+model Crew {
+  id             String    @id @default(cuid())
+  organizationId String
+  name           String
+  phone          String?
+  // Telegram chat of the crew: gets the dispatch with address and map link.
+  telegramChat   String?
+  token          String    @unique
+  // AVAILABLE | DISPATCHED | ON_SITE | OFF
+  status         String    @default("AVAILABLE")
+  lat            Float?
+  lng            Float?
+  speedKmh       Float?
+  positionAt     DateTime?
+  active         Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  dispatches   Dispatch[]
+}
+
+// A crew sent to a site: sent → accepted → arrived → closed.
+model Dispatch {
+  id             String    @id @default(cuid())
+  organizationId String
+  crewId         String
+  siteId         String
+  detectionId    String?
+  reason         String?
+  // Distance and estimated time when sent (straight line, average speed).
+  distanceKm     Float?
+  etaMin         Int?
+  createdById    String?
+  createdAt      DateTime  @default(now())
+  acceptedAt     DateTime?
+  arrivedAt      DateTime?
+  closedAt       DateTime?
+  // What the crew found (typed on the crew page or by the dispatcher).
+  outcome        String?
+  cancelled      Boolean   @default(false)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  crew         Crew         @relation(fields: [crewId], references: [id], onDelete: Cascade)
+  site         Site         @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, createdAt])
+  @@index([crewId, closedAt])
 }

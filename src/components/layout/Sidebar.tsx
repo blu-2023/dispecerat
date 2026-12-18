@@ -26,6 +26,7 @@ import {
   ClipboardCheck,
   ListChecks,
   BarChart3,
+  Car,
 } from "lucide-react";
 
 const navigation = [
@@ -35,6 +36,7 @@ const navigation = [
   { name: "Evenimente AI", href: "/detections", icon: ScanEye },
   { name: "Numere auto", href: "/plates", icon: RectangleHorizontal },
   { name: "Proceduri", href: "/procedures", icon: ListChecks },
+  { name: "Echipaje", href: "/crews", icon: Car },
   { name: "Indicatori", href: "/kpi", icon: BarChart3 },
   { name: "Predare tură", href: "/shift", icon: ClipboardCheck },
   { name: "Stare sistem", href: "/system", icon: Activity },

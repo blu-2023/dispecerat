@@ -23,7 +23,7 @@ export default async function EditSitePage({ params }: { params: Promise<{ id: s
         address: s.address, hasVpnVideo: s.hasVpnVideo, vpnLink: s.vpnLink,
         vpnUsername: s.vpnUsername, vpnNotes: s.vpnNotes,
         monitoringSchedule: s.monitoringSchedule, services: s.services,
-        sekaAccountCode: s.sekaAccountCode, notes: s.notes,
+        sekaAccountCode: s.sekaAccountCode, notes: s.notes, lat: s.lat, lng: s.lng,
       }} />
     </div>
   );

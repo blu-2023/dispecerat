@@ -65,6 +65,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
         <Tile label="Preluate în țintă" value={pct(t.ackOnTime)} sub="ținta din procedură" />
         <Tile label="Decizie (mediană)" value={fmtSeconds(t.decide.median)} />
         <Tile label="Nepreluate" value={String(t.undecided)} />
+        <Tile label="Sosire echipaj (mediană)" value={fmtSeconds(t.arrive.median)} sub={`${t.arrive.n} intervenții · 90% sub ${fmtSeconds(t.arrive.p90)}`} />
         <Tile label="Disponibilitate camere" value={pct(t.availability, 1)} sub={`${t.cameras} camere · ${Math.round(t.downtimeMin / 60)} h căzute`} />
         <Tile label="Alarme centrală / sesizări" value={`${t.alarmEvents} / ${t.incidents}`} />
       </div>

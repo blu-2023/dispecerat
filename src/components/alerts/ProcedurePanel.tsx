@@ -37,14 +37,16 @@ export default function ProcedurePanel({ detectionId, dark = true }: { detection
     setSkew(new Date(data.now).getTime() - Date.now());
   }, []);
 
-  useEffect(() => {
-    let off = false;
+  const reload = useCallback(() => {
     fetch(`/api/detections/${encodeURIComponent(detectionId)}/procedure`)
       .then(r => (r.ok ? r.json() : null))
-      .then(d => { if (!off && d) apply(d); })
+      .then(d => { if (d) apply(d); })
       .catch(() => {});
-    return () => { off = true; };
   }, [detectionId, apply]);
+  useEffect(() => {
+    const t = setTimeout(reload, 0);
+    return () => clearTimeout(t);
+  }, [reload]);
 
   const closed = !!v?.handledAt;
   useEffect(() => {
@@ -151,6 +153,8 @@ export default function ProcedurePanel({ detectionId, dark = true }: { detection
         </div>
       )}
 
+      <CrewDispatch detectionId={detectionId} dark={dark} onChange={reload} />
+
       {v.contacts.length > 0 && (
         <details>
           <summary className={`cursor-pointer ${muted}`}>Telefoane ({v.contacts.length})</summary>
@@ -199,5 +203,83 @@ export function HealthProcedure({ cameraId, type }: { cameraId: string; type: st
         </div>
       )}
     </details>
+  );
+}
+
+type Ranked = { id: string; name: string; status: string; distanceKm: number | null; etaMin: number | null; stale: boolean };
+type AlertDispatch = { id: string; crew: string; createdAt: string; acceptedAt: string | null; arrivedAt: string | null; closedAt: string | null; etaMin: number | null; cancelled: boolean };
+
+/** "Trimite echipaj": nearest available crews for the alert's site, and the crews already sent. */
+function CrewDispatch({ detectionId, dark, onChange }: { detectionId: string; dark: boolean; onChange: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [data, setData] = useState<{ crews: Ranked[]; dispatches: AlertDispatch[] } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+
+  const load = useCallback(() => {
+    setNow(Date.now());
+    fetch(`/api/crews/rank?detectionId=${encodeURIComponent(detectionId)}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (d) setData(d); })
+      .catch(() => {});
+  }, [detectionId]);
+  useEffect(() => {
+    const t = setTimeout(load, 0);
+    const i = setInterval(load, 15000);
+    return () => { clearTimeout(t); clearInterval(i); };
+  }, [load]);
+
+  async function send(crewId: string) {
+    setBusy(true); setError(null);
+    const r = await fetch("/api/dispatches", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ crewId, detectionId }) });
+    const out = await r.json().catch(() => ({}));
+    setBusy(false);
+    if (!r.ok) { setError(out.error || "eroare"); return; }
+    setOpen(false);
+    load();
+    onChange();
+  }
+
+  if (!data || (!data.crews.length && !data.dispatches.length)) return null;
+  const muted = dark ? "text-red-200/80" : "text-muted-foreground";
+  const btn = dark ? "border-red-700 hover:bg-red-900/60" : "hover:bg-muted";
+  const mins = (a: string, b?: string | null) => Math.max(0, Math.round(((b ? new Date(b).getTime() : now) - new Date(a).getTime()) / 60000));
+
+  return (
+    <div className="space-y-1">
+      {data.dispatches.map(d => (
+        <div key={d.id} className="flex items-center gap-1.5">
+          <span className="font-semibold">🚓 {d.crew}</span>
+          <span className={muted}>
+            {d.cancelled ? "anulat" : d.closedAt ? "terminat" : d.arrivedAt ? `ajuns după ${mins(d.createdAt, d.arrivedAt)} min` : d.acceptedAt ? `pe drum · ${mins(d.createdAt)} min` : `trimis acum ${mins(d.createdAt)} min`}
+            {!d.arrivedAt && !d.closedAt && d.etaMin != null ? ` · estimat ${d.etaMin} min` : ""}
+          </span>
+        </div>
+      ))}
+      <button type="button" onClick={() => setOpen(o => !o)} className={`rounded border px-2 py-0.5 ${btn}`}>
+        {open ? "Închide lista" : data.dispatches.length ? "Trimite încă un echipaj" : "Trimite echipaj"}
+      </button>
+      {open && (
+        <div className="space-y-1">
+          {data.crews.map(c => (
+            <div key={c.id} className="flex items-center justify-between gap-2">
+              <span>
+                {c.name}{" "}
+                <span className={muted}>
+                  {c.status === "AVAILABLE" ? "" : "ocupat · "}
+                  {c.distanceKm != null ? `${c.distanceKm} km · ~${c.etaMin} min` : "fără poziție"}{c.stale && c.distanceKm != null ? " (poziție veche)" : ""}
+                </span>
+              </span>
+              <button type="button" disabled={busy || c.status !== "AVAILABLE"} onClick={() => send(c.id)}
+                className={`rounded border px-2 py-0.5 disabled:opacity-40 ${btn}`}>Trimite</button>
+            </div>
+          ))}
+          {!data.crews.length && <div className={muted}>Niciun echipaj în tură.</div>}
+          <Link href="/crews" className={`underline ${muted}`}>harta echipajelor</Link>
+        </div>
+      )}
+      {error && <div className="text-red-400">{error}</div>}
+    </div>
   );
 }
