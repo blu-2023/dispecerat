@@ -32,6 +32,8 @@ try:
 except Exception:
     pass
 
+from datetime import datetime, timezone
+
 import requests
 import cv2
 import websockets
@@ -47,6 +49,7 @@ except Exception:
     YOLO = None
 
 from detector import Detector
+from health import HealthMonitor
 
 LOG = logging.getLogger("yolo")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -149,6 +152,16 @@ async def ws_handler(ws):
 async def broadcaster():
     while True:
         ev = await event_queue.get()
+        if ev.get("type") == "health":
+            msg = json.dumps(ev)
+            with clients_lock:
+                targets = list(clients)
+            for ws in targets:
+                try:
+                    await ws.send(msg)
+                except Exception:
+                    pass
+            continue
         # Save first, so the alert carries detectionId and the dispatcher's
         # decision (confirmed / false alarm / escalated) lands on the record.
         # If the web app is down the alert still goes out, without an id.
@@ -172,6 +185,39 @@ async def reload_loop():
         if cams is not None:
             detector.set_cameras(cams)
         await asyncio.sleep(60)
+
+
+HEALTH_CHECK_EVERY = float(os.environ.get("HEALTH_CHECK_SECONDS", "5"))
+HEALTH_REPORT_EVERY = float(os.environ.get("HEALTH_REPORT_SECONDS", "30"))
+
+
+async def health_loop():
+    """Watch every camera (offline / covered) and report to the consoles and the web app."""
+    monitor = HealthMonitor()
+    last_report = 0.0
+    while True:
+        await asyncio.sleep(HEALTH_CHECK_EVERY)
+        try:
+            changes = await asyncio.to_thread(monitor.update, detector.health_samples())
+        except Exception as e:
+            LOG.warning("health check failed: %s", e)
+            continue
+        for c in changes:
+            # "healthCameraId", not "cameraId": older wall pages treat any
+            # message with cameraId as a detection.
+            msg = {"type": "health", "healthCameraId": c["cameraId"], "status": c["status"],
+                   "reason": c["reason"], "message": c["message"],
+                   "ts": datetime.now(timezone.utc).isoformat()}
+            loop_ref.call_soon_threadsafe(event_queue.put_nowait, msg)
+        now = time.time()
+        if changes or now - last_report >= HEALTH_REPORT_EVERY:
+            last_report = now
+            payload = {"cameras": monitor.report(), "changes": changes, "worker": {"device": DEVICE}}
+            try:
+                await asyncio.to_thread(requests.post, f"{WEB}/api/integrations/health", json=payload,
+                                        headers={"x-yolo-token": TOKEN}, timeout=5)
+            except Exception as e:
+                LOG.warning("health report failed: %s", e)
 
 
 DAILY_REPORT_AT = os.environ.get("DAILY_REPORT_AT", "07:00").strip()  # "" = off
@@ -220,6 +266,7 @@ async def main():
     asyncio.create_task(broadcaster())
     asyncio.create_task(reload_loop())
     asyncio.create_task(daily_report_loop())
+    asyncio.create_task(health_loop())
 
     LOG.info("ws server on %s:%d", WS_HOST, WS_PORT)
     async with websockets.serve(ws_handler, WS_HOST, WS_PORT):

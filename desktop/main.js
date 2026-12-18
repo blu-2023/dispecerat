@@ -141,3 +141,43 @@ app.whenReady().then(async () => {
 });
 
 app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
+
+// ---------------------------------------------------------------------------
+// Heartbeat: every 30 s this PC reports itself to the server, so the
+// dispatcher console (/system) can show which PCs are online, how many wall
+// windows they have open and how many camera streams their local proxy runs.
+// ---------------------------------------------------------------------------
+const os = require("os");
+const HEARTBEAT_MS = Number(process.env.PC_HEARTBEAT_MS || 30000);
+const LOCAL_PROXY_HEALTH = process.env.LOCAL_PROXY_HEALTH || "http://127.0.0.1:4011/healthz";
+
+async function sendHeartbeat() {
+  let proxyStreams = null;
+  try {
+    const r = await fetch(LOCAL_PROXY_HEALTH, { signal: AbortSignal.timeout(2000) });
+    if (r.ok) proxyStreams = (await r.json()).active ?? null;
+  } catch {}
+  const body = {
+    name: os.hostname(),
+    version: app.getVersion(),
+    info: {
+      displays: screen.getAllDisplays().length,
+      wallWindows: wallWindows.size,
+      proxyStreams,
+      platform: `${process.platform} ${os.release()}`,
+    },
+  };
+  try {
+    await fetch(`${WEB_URL}/api/integrations/pc-heartbeat`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-yolo-token": TOKEN },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(5000),
+    });
+  } catch {}
+}
+
+app.whenReady().then(() => {
+  sendHeartbeat();
+  setInterval(sendHeartbeat, HEARTBEAT_MS);
+});
