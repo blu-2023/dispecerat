@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { workerWsUrl } from "@/lib/worker-ws";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 
@@ -35,10 +36,11 @@ export default function SiteMap({ siteId, mapUrl: initialMap, cameras: initialCa
     let ws: WebSocket | null = null;
     let stop = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    function connect() {
+    async function connect() {
       if (stop) return;
-      const port = Number(process.env.NEXT_PUBLIC_YOLO_WS_PORT || 4002);
-      try { ws = new WebSocket(`ws://${window.location.hostname}:${port}`); } catch { timer = setTimeout(connect, 3000); return; }
+      const url = await workerWsUrl();
+      if (stop) return;
+      try { ws = new WebSocket(url); } catch { timer = setTimeout(connect, 3000); return; }
       ws.onmessage = (ev) => {
         try {
           const d = JSON.parse(ev.data);

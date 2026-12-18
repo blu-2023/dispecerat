@@ -275,6 +275,26 @@ incidente, camere cu probleme și PC-uri fără semnal. Dispecerul scrie observa
 care preia și apasă „Predă tura”: rezumatul se îngheață într-un raport tipăribil (PDF, cu loc de
 semnături) care se poate trimite pe email. Predările anterioare rămân în listă.
 
+## Rezervă la cădere
+
+**Al doilea server AI.** Pe un al doilea server cu GPU rulează același worker, cu
+`WORKER_ROLE=standby` (pe principal `WORKER_ROLE=primary`, implicit), `WORKER_NAME` diferit și
+`WORKER_PUBLIC_HOST=<IP-ul serverului>` pe amândouă. Worker-ele cer la 10 s un „lease” de la aplicația
+web; doar cel care îl ține citește camerele, dă alerte, ANPR și răspunde pe Telegram. Dacă principalul
+cade, rezerva preia în ~30 s (`WORKER_LEASE_SECONDS` în web); când principalul revine, preia înapoi.
+Consolele se conectează singure la worker-ul activ (alerte live) și butoanele PTZ / avertizare merg la el.
+Pagina **Stare sistem** arată serverul activ și rezerva.
+Notă: aplicația web și baza de date rămân pe serverul principal; camerele ANPR care trimit singure
+numerele trebuie configurate către IP-ul worker-ului activ (sau un IP virtual).
+
+**Înregistrare locală pe PC.** Aplicația desktop primește de la server lista camerelor de pe pereții
+deschiși pe acel PC și o păstrează pe disc. Dacă serverul nu răspunde 3 semnale la rând (~90 s) sau
+niciun server AI nu rulează detecția, PC-ul înregistrează singur acele camere (ffmpeg, fără re-codare,
+substream implicit) în fișiere MP4 de 5 minute, în `%APPDATA%/Dispecerat/inregistrari/<cameră>/`, și
+anunță printr-o notificare (click = deschide folderul). Se oprește când serverul revine.
+Env: `RECORD_DIR`, `RECORD_KEEP_HOURS` (24), `RECORD_MAX_GB` (50), `RECORD_STREAM=main` (HD),
+`RECORD_WHEN_NO_AI=0` (doar la căderea serverului web), `FFMPEG_PATH`.
+
 ## Tokens & securitate
 
 `.env` are:
@@ -288,6 +308,8 @@ Folosit de:
 - proxy → `GET /api/cameras/public` (mapare cameraId → RTSP)
 
 ## Endpoint-uri noi
+
+- `POST /api/integrations/worker-lease` (worker, token), `GET /api/system/worker` (consolă); `pc-heartbeat` răspunde acum cu `{detection, record}`.
 
 - `GET /api/integrations/notify-config`, `POST /api/integrations/detection-decision` (worker, token); `GET/PUT/POST /api/settings/telegram` (admin).
 

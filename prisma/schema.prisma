@@ -603,3 +603,15 @@ model ShiftHandover {
 
   @@index([organizationId, createdAt])
 }
+
+// Which YOLO worker runs detection now (primary + standby servers). The
+// holder renews every 10 s; when it stops, another worker takes over.
+model WorkerLease {
+  role       String   @id           // "detector"
+  holder     String                 // worker name (WORKER_NAME / hostname)
+  holderRole String                 // primary | standby
+  actionsUrl String?
+  wsUrl      String?
+  expiresAt  DateTime
+  updatedAt  DateTime @updatedAt
+}

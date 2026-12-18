@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { prisma } from "@/lib/prisma";
 import { authOptions } from "@/lib/auth";
+import { activeWorker } from "@/lib/worker-lease";
 
 // The YOLO worker runs the actions (it talks to the cameras); it listens on
 // localhost only, so the browser goes through this route.
@@ -25,7 +26,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   let res: Response;
   try {
-    res = await fetch(`${WORKER}/action`, {
+    const target = (await activeWorker())?.actionsUrl || WORKER;
+    res = await fetch(`${target}/action`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-yolo-token": process.env.YOLO_INGEST_TOKEN || "dev-token" },
       body: JSON.stringify({ cameraId: id, action }),

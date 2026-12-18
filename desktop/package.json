@@ -25,6 +25,7 @@
     "directories": { "output": "dist" },
     "files": [
       "main.js",
+      "recorder.js",
       "fallback.html",
       "!node_modules/**/{CHANGELOG.md,README.md,readme.md,*.d.ts}"
     ],

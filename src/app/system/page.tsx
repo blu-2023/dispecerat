@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { activeWorker } from "@/lib/worker-lease";
 import { getOrgId } from "@/lib/session";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import AutoRefresh from "./auto-refresh";
@@ -61,8 +62,13 @@ export default async function SystemPage() {
   const count = (s: Status) => rows.filter((r) => r.status === s).length;
   const problems = rows.filter((r) => r.status === "offline" || r.status === "tamper");
   const pcs = nodes.filter((n) => n.kind === "pc");
-  const worker = nodes.find((n) => n.kind === "worker");
+  // With a standby server there are several workers: show the active one.
+  const lease = await activeWorker();
+  const workers = nodes.filter((n) => n.kind === "worker" && now - n.lastSeen.getTime() < HEALTH_STALE_MS * 5);
+  const worker = (lease && nodes.find((n) => n.kind === "worker" && n.name === lease.holder))
+    ?? nodes.filter((n) => n.kind === "worker").sort((a, b) => b.lastSeen.getTime() - a.lastSeen.getTime())[0];
   const workerOk = worker && now - worker.lastSeen.getTime() < HEALTH_STALE_MS;
+  const standby = workers.filter((w) => w.name !== worker?.name && now - w.lastSeen.getTime() < HEALTH_STALE_MS);
 
   return (
     <div className="space-y-6">
@@ -76,7 +82,10 @@ export default async function SystemPage() {
         <Card><CardContent className="p-4">
           <div className="text-xs text-muted-foreground">Server AI</div>
           <div className={`text-lg font-bold ${workerOk ? "text-green-400" : "text-red-400"}`}>{workerOk ? "Activ" : "Nu raportează"}</div>
-          <div className="text-xs text-muted-foreground">{worker ? `acum ${ago(now - worker.lastSeen.getTime())}` : "niciodată"}</div>
+          <div className="text-xs text-muted-foreground">
+            {worker ? `${workers.length > 1 || lease ? `${worker.name} · ` : ""}acum ${ago(now - worker.lastSeen.getTime())}` : "niciodată"}
+          </div>
+          {standby.length > 0 && <div className="text-xs text-muted-foreground">rezervă: {standby.map((w) => w.name).join(", ")}</div>}
         </CardContent></Card>
         {(["online", "offline", "tamper", "unknown"] as Status[]).map((s) => (
           <Card key={s}><CardContent className="p-4">

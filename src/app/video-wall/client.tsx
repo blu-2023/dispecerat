@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { workerWsUrl } from "@/lib/worker-ws";
 import Script from "next/script";
 
 type Camera = { id: string; name: string; position: number; monitor: number; siteLabel: string };
@@ -113,11 +114,10 @@ export default function VideoWallClient({
   useEffect(() => {
     let ws: WebSocket | null = null;
     let stop = false;
-    function connect() {
+    async function connect() {
       if (stop) return;
-      const wsHost = window.location.hostname;
-      const wsPort = Number(process.env.NEXT_PUBLIC_YOLO_WS_PORT || 4002);
-      const url = `ws://${wsHost}:${wsPort}`;
+      const url = await workerWsUrl();
+      if (stop) return;
       try { ws = new WebSocket(url); } catch { setTimeout(connect, 3000); return; }
       ws.onmessage = (ev) => {
         try {
