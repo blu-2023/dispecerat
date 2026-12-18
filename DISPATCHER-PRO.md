@@ -248,6 +248,21 @@ Cât e mișcare sau sunt obiecte urmărite, serverul analizează camera de 2 ori
 (`YOLO_RULES_SAMPLE_SECONDS`, 0.5) și urmărește fiecare obiect; fiecare obiect dă o singură alertă
 per regulă. Alertele au poză (cu linia marcată), clip 30 s, decizie și raport ca orice eveniment.
 
+## Notificări pe telefon (Telegram)
+
+**Setări → Notificări pe telefon**: tokenul botului (de la @BotFather) și ID-urile chat-urilor
+(persoane sau grupuri; botul răspunde la `/start` cu ID-ul). Butonul „Trimite test” verifică setarea.
+
+La fiecare alertă, worker-ul trimite pe fiecare chat poza marcată cu titlul, obiectivul, camera,
+ora, detaliul (număr auto, linie…) și linkul spre raport (dacă `PUBLIC_BASE_URL` e setat), cu
+butoanele **Confirmă / Alarmă falsă / Escaladează**; clipul de 30 s vine după, ca video.
+Apăsarea unui buton salvează decizia (jurnal de audit, incident) cu numele de pe Telegram;
+prima decizie rămâne, iar mesajele de pe toate telefoanele se actualizează cu cine a decis.
+
+Serverul AI folosește long polling (`getUpdates`): are nevoie doar de acces la internet spre
+`api.telegram.org`, nu de IP public. Env: `TELEGRAM_API` (proxy / server propriu Bot API),
+`NOTIFY_CLIP_WAIT_SECONDS` (60).
+
 ## Tokens & securitate
 
 `.env` are:
@@ -261,6 +276,8 @@ Folosit de:
 - proxy → `GET /api/cameras/public` (mapare cameraId → RTSP)
 
 ## Endpoint-uri noi
+
+- `GET /api/integrations/notify-config`, `POST /api/integrations/detection-decision` (worker, token); `GET/PUT/POST /api/settings/telegram` (admin).
 
 - `POST /api/integrations/plate` (worker → server, token), `POST /api/plates`, `DELETE /api/plates/[id]`; worker `:4004/anpr/<token>` (push de la camere).
 
