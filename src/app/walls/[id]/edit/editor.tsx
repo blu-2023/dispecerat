@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
+import { PRESET_MONITORS, WALL_PRESETS } from "../../../video-wall/layout";
 
 type Camera = {
   id: string;
@@ -126,6 +127,28 @@ export default function WallEditor({
           <div>
             <Label>Monitor implicit</Label>
             <Input type="number" min={0} max={20} value={wall.monitor} onChange={e => setWall({ ...wall, monitor: Number(e.target.value) })} />
+          </div>
+          <div className="md:col-span-4 space-y-1.5">
+            <Label>Layout standard (PC cu {PRESET_MONITORS} monitoare)</Label>
+            <div className="flex flex-wrap gap-2">
+              {WALL_PRESETS.map(p => {
+                const active = wall.cols === p.cols && wall.rows === p.rows;
+                return (
+                  <Button
+                    key={p.total}
+                    type="button"
+                    variant={active ? "default" : "outline"}
+                    onClick={() => setWall({ ...wall, cols: p.cols, rows: p.rows })}
+                  >
+                    {p.total} camere ({p.cols}×{p.rows} pe monitor)
+                  </Button>
+                );
+              })}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Coloane × rânduri sunt per monitor. Din aplicația desktop, „Deschide pe toate monitoarele”
+              pune camerele 1–{wall.cols * wall.rows} pe monitorul 1, următoarele pe monitorul 2.
+            </p>
           </div>
           <div className="md:col-span-4">
             <Button onClick={saveLayout} disabled={savingLayout}>{savingLayout ? "Se salvează…" : "Salvează setările"}</Button>
