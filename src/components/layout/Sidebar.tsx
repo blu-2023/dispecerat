@@ -25,6 +25,7 @@ import {
   RectangleHorizontal,
   ClipboardCheck,
   ListChecks,
+  BarChart3,
 } from "lucide-react";
 
 const navigation = [
@@ -34,6 +35,7 @@ const navigation = [
   { name: "Evenimente AI", href: "/detections", icon: ScanEye },
   { name: "Numere auto", href: "/plates", icon: RectangleHorizontal },
   { name: "Proceduri", href: "/procedures", icon: ListChecks },
+  { name: "Indicatori", href: "/kpi", icon: BarChart3 },
   { name: "Predare tură", href: "/shift", icon: ClipboardCheck },
   { name: "Stare sistem", href: "/system", icon: Activity },
   { name: "NVR-uri & obiective", href: "/video-sites", icon: Camera },

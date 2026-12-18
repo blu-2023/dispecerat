@@ -9,7 +9,7 @@ export function publicBaseUrl() {
   return (process.env.PUBLIC_BASE_URL || process.env.NEXTAUTH_URL || process.env.WEB_BASE_URL || "").replace(/\/$/, "");
 }
 
-const esc = (s: unknown) =>
+export const esc = (s: unknown) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 const fmt = (d: Date) => d.toLocaleString("ro-RO", { timeZone: process.env.TZ || "Europe/Bucharest" });
