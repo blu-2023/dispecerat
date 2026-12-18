@@ -114,6 +114,54 @@ class Verification:
     clip_path: str | None = None
 
 
+# PTZ tracking: the PTZ camera's own stream is run through YOLO a few times a
+# second and the camera is turned so the target stays in the middle.
+TRACK_EVERY = float(os.environ.get("PTZ_TRACK_SAMPLE_SECONDS", "0.4"))
+TRACK_GAIN = float(os.environ.get("PTZ_TRACK_GAIN", "1.2"))      # speed per unit of offset
+TRACK_DEADZONE = float(os.environ.get("PTZ_TRACK_DEADZONE", "0.1"))  # offset (0..0.5) left alone
+TRACK_MIN_SPEED = float(os.environ.get("PTZ_TRACK_MIN_SPEED", "0.15"))
+TRACK_LOST_S = float(os.environ.get("PTZ_TRACK_LOST_SECONDS", "2"))     # stop moving
+TRACK_GIVE_UP_S = float(os.environ.get("PTZ_TRACK_GIVE_UP_SECONDS", "12"))  # end tracking
+TRACK_QUIET_S = float(os.environ.get("PTZ_QUIET_SECONDS", "15"))  # no alerts from the PTZ after
+
+
+@dataclass
+class Track:
+    until: float
+    classes: set
+    control: Callable[[float, float, float], None]  # pan, tilt, zoom in -1..1 (non-blocking)
+    on_end: Callable[[str], None] | None = None     # reason: "done" | "lost"
+    zoom: bool = True
+    last_seen: float = 0.0
+    next_sample: float = 0.0
+    target: tuple | None = None
+    last_cmd: tuple = (0.0, 0.0, 0.0)
+    last_cmd_at: float = 0.0
+
+
+def _axis_speed(offset: float) -> float:
+    if abs(offset) < TRACK_DEADZONE:
+        return 0.0
+    v = offset * TRACK_GAIN
+    v = max(TRACK_MIN_SPEED, min(1.0, abs(v)))
+    return round(v if offset > 0 else -v, 2)
+
+
+def track_command(box: "Box", zoom: bool = True) -> tuple[float, float, float]:
+    """Pan/tilt/zoom speeds that bring the box to the middle of the image."""
+    x1, y1, x2, y2 = box.xyxy
+    dx, dy = (x1 + x2) / 2 - 0.5, (y1 + y2) / 2 - 0.5
+    pan, tilt = _axis_speed(dx), _axis_speed(-dy)  # image y grows downwards
+    z = 0.0
+    if zoom:
+        h = y2 - y1
+        if pan == 0 and tilt == 0 and h < 0.3:
+            z = 0.3   # centred and small: get closer
+        elif h > 0.7:
+            z = -0.3  # too close: back off
+    return pan, tilt, z
+
+
 @dataclass
 class CameraState:
     cam: dict
@@ -130,6 +178,9 @@ class CameraState:
     schedule: list = field(default_factory=list)
     motion_mask: np.ndarray | None = None  # 90x160, True inside the zones
     armed: bool = True
+    track: "Track | None" = None
+    # A PTZ that moves sees motion everywhere: no detection until then.
+    quiet_until: float = 0.0
 
     @property
     def id(self) -> str:
@@ -235,6 +286,7 @@ class Detector(threading.Thread):
                         st.apply_rules(cam)
                         LOG.info("updated rules for %s: %d zone(s), %d schedule range(s)",
                                  cid, len(st.zones), len(st.schedule))
+                    st.cam = cam  # e.g. trackOnly / alert actions changed
                     continue
                 reader = self.reader_factory(cam)
                 reader.start()
@@ -286,10 +338,21 @@ class Detector(threading.Thread):
         jobs: list[tuple[CameraState, Frame, str]] = []
         verifying = sum(1 for s in states if s.verify)
         for st in states:
+            if st.track and now >= st.track.until:
+                self._end_track(st, "done", now)
             if st.verify and (now >= st.verify.until or st.verify.samples >= VERIFY_FRAMES):
                 self._finish_verification(st, now)
             frame = st.reader.latest()
             if frame is None or frame.seq == st.last_seq:
+                continue
+            if st.track:
+                if now >= st.track.next_sample and self.model is not None:
+                    st.last_seq = frame.seq
+                    st.track.next_sample = now + TRACK_EVERY
+                    jobs.append((st, frame, "track"))
+                continue
+            if st.cam.get("trackOnly") or now < st.quiet_until:
+                st.last_gray = None
                 continue
             if st.verify:
                 if now >= st.verify.next_sample and self.model is not None:
@@ -330,11 +393,87 @@ class Detector(threading.Thread):
                 LOG.warning("inference error (%d frames): %s", len(chunk), e)
                 continue
             for (st, frame, kind), boxes in zip(chunk, results):
-                if kind == "verify":
+                if kind == "track":
+                    self._track_sample(st, boxes, now)
+                elif kind == "verify":
                     self._verify_sample(st, frame, boxes)
                 else:
                     verifying += self._detect(st, frame, boxes, now, verifying)
         return len(jobs)
+
+    # -- PTZ tracking ---------------------------------------------------------
+
+    def start_track(self, cam_id: str, classes: set, seconds: float,
+                    control: Callable[[float, float, float], None],
+                    on_end: Callable[[str], None] | None = None, zoom: bool = True,
+                    now: float | None = None) -> bool:
+        """Follow a person/vehicle with the PTZ camera ``cam_id`` for ``seconds``.
+        Returns False if the worker doesn't read that camera."""
+        with self._lock:
+            st = self.states.get(cam_id)
+        if st is None:
+            return False
+        now = time.time() if now is None else now
+        if st.track:  # already following: just extend
+            st.track.until = max(st.track.until, now + seconds)
+        else:
+            st.track = Track(until=now + seconds, classes=set(classes), control=control,
+                             on_end=on_end, zoom=zoom, last_seen=now, next_sample=now)
+            if st.verify:
+                st.verify = None
+        st.quiet_until = st.track.until + TRACK_QUIET_S
+        st.reader.decode_all_frames_for(seconds + 2)
+        LOG.info("TRACK %s for %.0fs", cam_id, seconds)
+        return True
+
+    def stop_track(self, cam_id: str) -> None:
+        with self._lock:
+            st = self.states.get(cam_id)
+        if st and st.track:
+            self._end_track(st, "stopped", time.time())
+
+    def _send(self, t: Track, cmd: tuple, now: float) -> None:
+        # Repeat a moving command every second (some cameras stop on their own).
+        if cmd != t.last_cmd or (any(cmd) and now - t.last_cmd_at >= 1.0):
+            t.last_cmd, t.last_cmd_at = cmd, now
+            try:
+                t.control(*cmd)
+            except Exception as e:  # noqa: BLE001
+                LOG.warning("ptz control: %s", e)
+
+    def _track_sample(self, st: CameraState, boxes: list[Box], now: float) -> None:
+        t = st.track
+        if t is None:
+            return
+        cands = [b for b in boxes if b.cls in t.classes and b.conf >= CONF]
+        if not cands:
+            if now - t.last_seen > TRACK_GIVE_UP_S:
+                self._end_track(st, "lost", now)
+            elif now - t.last_seen > TRACK_LOST_S:
+                self._send(t, (0.0, 0.0, 0.0), now)
+            return
+        def centre(b):
+            return ((b.xyxy[0] + b.xyxy[2]) / 2, (b.xyxy[1] + b.xyxy[3]) / 2)
+        if t.target:  # stay on the same person: nearest to where it was
+            box = min(cands, key=lambda b: (centre(b)[0] - t.target[0]) ** 2 + (centre(b)[1] - t.target[1]) ** 2)
+        else:
+            box = max(cands, key=lambda b: b.area_ratio)
+        t.target, t.last_seen = centre(box), now
+        self._send(t, track_command(box, t.zoom), now)
+
+    def _end_track(self, st: CameraState, reason: str, now: float) -> None:
+        t, st.track = st.track, None
+        if t is None:
+            return
+        st.quiet_until = now + TRACK_QUIET_S
+        st.last_gray = None
+        LOG.info("TRACK-END %s (%s)", st.id, reason)
+        self._send(t, (0.0, 0.0, 0.0), now)
+        if t.on_end:
+            try:
+                t.on_end(reason)
+            except Exception as e:  # noqa: BLE001
+                LOG.warning("track end: %s", e)
 
     def _infer(self, images: list[np.ndarray]) -> list[list[Box]]:
         results = self.model.predict(

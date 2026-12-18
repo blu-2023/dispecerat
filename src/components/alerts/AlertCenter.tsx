@@ -22,6 +22,7 @@ import { usePathname } from "next/navigation";
 import { Bell, BellOff, Volume2, VolumeX, X } from "lucide-react";
 import Link from "next/link";
 import DecisionButtons, { STATUS_BADGE, type Decision } from "./DecisionButtons";
+import ResponseButtons from "./ResponseButtons";
 import { STATUS_LABEL } from "@/lib/detection-rules";
 
 type DetectionEvent = {
@@ -52,7 +53,7 @@ function alertTitle(label?: string) {
 type HealthEvent = { type: "health"; healthCameraId: string; status: string; message?: string };
 type HealthToast = { cameraName: string; siteName?: string; status: string; message?: string; at: number };
 
-type CameraInfo = { id: string; name: string; site?: { id: string; name: string; code: string; mapImage?: string | null } };
+type CameraInfo = { id: string; name: string; alertActions?: string | null; site?: { id: string; name: string; code: string; mapImage?: string | null } };
 
 const HISTORY_LIMIT = 20;
 const TOAST_DURATION_MS = 8000;
@@ -243,6 +244,7 @@ export default function AlertCenter() {
               <div className="text-[11px] text-red-300/80 mt-0.5">
                 conf {(toast.confidence ?? 0).toFixed(2)} · {new Date(toast.receivedAt).toLocaleTimeString("ro-RO")}
               </div>
+              <ResponseButtons key={toast.id} cameraId={toast.cameraId} actions={camMap[toast.cameraId]?.alertActions} />
             </div>
           </div>
           {toast.detectionId && (

@@ -24,6 +24,8 @@ model Organization {
   smtpFrom  String?
   // Daily AI events report: comma-separated recipients. Empty = not sent.
   dailyReportTo String?
+  // Talk-down message played on camera speakers / IP horns (file in data/audio).
+  talkdownAudio String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -161,6 +163,16 @@ model Camera {
   //   [{ "days": [1,2,3,4,5], "start": "18:00", "end": "07:00" }]  (1 = Monday)
   // A range past midnight belongs to the day it starts. Null/empty = always armed.
   armSchedule    String?
+  // Device control over HTTP (PTZ, speaker). Vendor: hikvision | dahua | axis;
+  // null = guessed from the RTSP URL. Login is taken from the RTSP URL.
+  vendor         String?
+  httpPort       Int?
+  ptzChannel     Int?
+  // What else happens on an alert from this camera, JSON:
+  //   { "ptz": { "cameraId", "preset", "track", "trackSeconds", "returnPreset", "zoom" },
+  //     "talkdown": { "mode": "off|auto|manual", "target": "self|camera|url",
+  //                   "cameraId", "url", "vendor", "repeat" } }
+  alertActions   String?
   notes          String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt

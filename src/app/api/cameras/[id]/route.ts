@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getOrgId } from "@/lib/session";
 import { normalizeSchedule, normalizeZones } from "@/lib/detection-rules";
+import { isVendor, normalizeAlertActions } from "@/lib/alert-actions";
 
 export async function GET(
   _request: NextRequest,
@@ -38,7 +39,24 @@ export async function PATCH(
     const { siteId, nvrId, channel, name, rtspUrl, enabled, yoloEnabled, alarmType, position, monitor, notes } = body;
     let zones: string | null | undefined;
     let schedule: string | null | undefined;
+    let actions: string | null | undefined;
+    let device: { vendor?: string | null; httpPort?: number | null; ptzChannel?: number | null } = {};
     try {
+      if (body.alertActions !== undefined) {
+        const ids = new Set((await prisma.camera.findMany({ where: { organizationId: orgId }, select: { id: true } })).map(c => c.id));
+        const a = normalizeAlertActions(body.alertActions, ids, id);
+        actions = a ? JSON.stringify(a) : null;
+      }
+      if (body.vendor !== undefined) {
+        if (body.vendor && !isVendor(body.vendor)) throw new Error("producător necunoscut");
+        device = { ...device, vendor: body.vendor || null };
+      }
+      for (const [key, max] of [["httpPort", 65535], ["ptzChannel", 64]] as const) {
+        if (body[key] === undefined) continue;
+        const v = body[key] === null || body[key] === "" ? null : Number(body[key]);
+        if (v !== null && (!Number.isInteger(v) || v < 1 || v > max)) throw new Error(`${key}: între 1 și ${max}`);
+        device = { ...device, [key]: v };
+      }
       if (body.detectionZones !== undefined) {
         const z = normalizeZones(body.detectionZones);
         zones = z ? JSON.stringify(z) : null;
@@ -66,6 +84,8 @@ export async function PATCH(
         ...(notes !== undefined && { notes }),
         ...(zones !== undefined && { detectionZones: zones }),
         ...(schedule !== undefined && { armSchedule: schedule }),
+        ...(actions !== undefined && { alertActions: actions }),
+        ...device,
       },
     });
     return NextResponse.json(camera);

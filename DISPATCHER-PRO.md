@@ -185,6 +185,33 @@ Pagina **Stare sistem** (`/system`, în meniu) arată, actualizat la 20 s:
 La fiecare schimbare dispecerul primește o notificare (portocaliu = problemă, verde = revenire),
 iar camera căzută apare gri pe hartă.
 
+## PTZ automat și avertizare audio
+
+Pe pagina camerei, secțiunea **Reacție la alertă**:
+
+- **Comandă cameră (HTTP)**: producător (automat după URL-ul RTSP: Hikvision `/Streaming/Channels`,
+  Dahua `/cam/realmonitor`, Axis `axis-media`), port web, canal. Adresa, utilizatorul și parola se iau
+  din URL-ul RTSP. Se setează și pe camera PTZ, nu doar pe camera fixă.
+- **PTZ automat la alertă**: camera PTZ legată merge pe preset, apoi (opțional) urmărește ținta:
+  serverul AI citește substream-ul PTZ-ului, rulează YOLO de ~2,5 ori/s și dă comenzi de mișcare
+  continuă ca persoana/mașina să rămână la mijloc (cu zoom automat). Dacă ținta dispare 12 s sau
+  timpul expiră, PTZ-ul revine la presetul de revenire. Cât timp se mișcă (și încă 15 s după),
+  PTZ-ul nu dă alerte. Un PTZ fără „Detecție AI” e citit doar pentru urmărire.
+- **Avertizare audio**: automat la alertă sau doar la butonul dispecerului; pe difuzorul camerei,
+  al altei camere sau pe o goarnă IP (`http://user:parola@ip`, ex. Axis C1310). Mesajul se încarcă în
+  **Setări → Mesaj de avertizare audio** (MP3/WAV); fără mesaj se redă o sirenă. Automat: maxim o dată
+  la 30 s pe același difuzor.
+- În alerta din consolă apar butoanele **Avertizare**, **PTZ la țintă** și **Stop PTZ**
+  (salvate în jurnalul de audit).
+
+API-uri folosite: Hikvision ISAPI (`/ISAPI/PTZCtrl/...`, `/ISAPI/System/TwoWayAudio/...`),
+Dahua CGI (`/cgi-bin/ptz.cgi`, `/cgi-bin/audio.cgi?action=postAudio`), Axis VAPIX
+(`/axis-cgi/com/ptz.cgi`, `/axis-cgi/audio/transmit.cgi`). Audio G.711 8 kHz.
+
+Reglaje (env pe serverul AI): `PTZ_TRACK_GAIN` (1.2), `PTZ_TRACK_DEADZONE` (0.1),
+`PTZ_TRACK_SAMPLE_SECONDS` (0.4), `PTZ_SETTLE_SECONDS` (3), `TALKDOWN_COOLDOWN_SECONDS` (30),
+`YOLO_ACTIONS_PORT` (4003, doar localhost; web-ul trimite comenzile la `YOLO_ACTIONS_URL`).
+
 ## Tokens & securitate
 
 `.env` are:
@@ -198,6 +225,8 @@ Folosit de:
 - proxy → `GET /api/cameras/public` (mapare cameraId → RTSP)
 
 ## Endpoint-uri noi
+
+- `POST /api/cameras/[id]/action` `{action: talkdown|ptz|ptz_stop}` (sesiune) → worker `:4003/action`; `POST/DELETE /api/settings/talkdown-audio`; `GET /api/audio/[name]`.
 
 - `POST /api/integrations/health` (worker → server, token) și `POST /api/integrations/pc-heartbeat` (PC → server, token).
 
