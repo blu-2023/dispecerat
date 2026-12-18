@@ -63,3 +63,6 @@ dev.db-journal
 # Python caches
 __pycache__/
 .pytest_cache/
+
+# Uploaded site plans
+/data/

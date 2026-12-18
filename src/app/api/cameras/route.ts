@@ -20,7 +20,7 @@ export async function GET(request: NextRequest) {
     const cameras = await prisma.camera.findMany({
       where,
       include: {
-        site: { select: { id: true, name: true, code: true, client: { select: { id: true, name: true } } } },
+        site: { select: { id: true, name: true, code: true, mapImage: true, client: { select: { id: true, name: true } } } },
         nvr: { select: { id: true, name: true } },
       },
       orderBy: [{ monitor: "asc" }, { position: "asc" }],

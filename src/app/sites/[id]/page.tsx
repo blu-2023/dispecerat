@@ -63,6 +63,9 @@ export default async function SiteDetailPage({
           <Link href="/sites">
             <Button variant="outline">Înapoi</Button>
           </Link>
+          <Link href={`/sites/${site.id}/map`}>
+            <Button variant="outline">Hartă live</Button>
+          </Link>
           <Link href={`/sites/${site.id}/edit`}>
             <Button>Editează</Button>
           </Link>

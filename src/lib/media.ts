@@ -10,6 +10,11 @@ export const CLIPS_DIR = process.env.YOLO_CLIPS_DIR
   ? path.resolve(process.env.YOLO_CLIPS_DIR)
   : path.resolve(process.cwd(), "yolo-worker", "clips");
 
+// Site plan images uploaded from the map page.
+export const MAPS_DIR = process.env.MAPS_DIR
+  ? path.resolve(process.env.MAPS_DIR)
+  : path.resolve(process.cwd(), "data", "maps");
+
 /** File name of a path stored by the worker (Windows or POSIX separators). */
 export function baseName(p?: string | null): string | null {
   const name = p?.split(/[/\\]/).pop();

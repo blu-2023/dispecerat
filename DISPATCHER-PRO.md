@@ -157,6 +157,16 @@ După actualizare, rulează `npx prisma db push` (câmpuri noi pe `Camera` și `
 
 După actualizare: `npx prisma db push`.
 
+## Harta obiectivului
+
+- Obiectiv → **„Hartă live”** (`/sites/{id}/map`). La prima deschidere: încarci planul (PNG / JPG / WEBP / SVG,
+  maxim 15 MB), alegi o cameră din listă și dai click pe plan unde se află; camerele puse se pot trage.
+  „Salvează poziții”.
+- În modul live, camera care dă alertă **clipește roșu** pe plan un minut, cu eticheta detecției. Click pe cameră:
+  ultima alertă, butoane „Live” și „Raport”.
+- Toast-ul de alertă din consolă are link „hartă” când obiectivul are plan.
+- Planurile se salvează în `data/maps/` (`MAPS_DIR`).
+
 ## Tokens & securitate
 
 `.env` are:
