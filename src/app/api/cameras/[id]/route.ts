@@ -102,6 +102,7 @@ export async function PATCH(
         ...(body.anprMode !== undefined && { anprMode: body.anprMode }),
         ...(body.anprAlert !== undefined && { anprAlert: body.anprAlert }),
         ...(typeof body.followPanel === "boolean" && { followPanel: body.followPanel }),
+        ...thermalFields(body),
       },
     });
     return NextResponse.json(camera);
@@ -127,4 +128,19 @@ export async function DELETE(
   } catch {
     return NextResponse.json({ error: "Failed to delete" }, { status: 500 });
   }
+}
+
+// Thermal settings from a PATCH body (only the fields that are present).
+function thermalFields(body: Record<string, unknown>) {
+  const out: { thermal?: string; tempLimit?: number | null; thermalChannel?: number | null } = {};
+  if (body.thermal === "off" || body.thermal === "white" || body.thermal === "black") out.thermal = body.thermal;
+  if (body.tempLimit !== undefined) {
+    const v = body.tempLimit === null || body.tempLimit === "" ? null : Number(body.tempLimit);
+    if (v === null || (Number.isFinite(v) && v > -40 && v < 1500)) out.tempLimit = v;
+  }
+  if (body.thermalChannel !== undefined) {
+    const v = body.thermalChannel === null || body.thermalChannel === "" ? null : Number(body.thermalChannel);
+    if (v === null || (Number.isInteger(v) && v >= 1 && v <= 64)) out.thermalChannel = v;
+  }
+  return out;
 }

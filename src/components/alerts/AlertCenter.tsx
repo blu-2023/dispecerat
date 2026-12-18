@@ -55,6 +55,8 @@ function alertTitle(label?: string) {
   if (label === "abandoned") return "Obiect abandonat";
   if (label === "alarm") return "Alarmă centrală";
   if (label === "access") return "Control acces";
+  if (label === "fire") return "Foc / fum detectat";
+  if (label === "temperature") return "Alarmă de temperatură";
   if (label && VEHICLE_LABELS.has(label)) return "Vehicul detectat";
   return "Persoană detectată";
 }

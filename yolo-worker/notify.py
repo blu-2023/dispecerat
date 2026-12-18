@@ -34,6 +34,7 @@ TITLES = {
     "truck": "🚚 Vehicul detectat", "motion": "〰 Mișcare detectată", "plate": "🔢 Număr auto",
     "loitering": "⏱ Staționare suspectă", "line_crossing": "➖ Trecere linie", "abandoned": "🎒 Obiect abandonat",
     "alarm": "🚨 Alarmă centrală", "access": "🚪 Control acces",
+    "fire": "🔥 Foc / fum detectat", "temperature": "🌡 Alarmă de temperatură",
 }
 DECISIONS = {"C": ("CONFIRMED", "✅ Confirmat"), "F": ("FALSE_ALARM", "❌ Alarmă falsă"),
              "E": ("ESCALATED", "🚨 Escaladat")}

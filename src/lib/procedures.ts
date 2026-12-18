@@ -13,6 +13,8 @@ export const EVENT_TYPES: { key: string; label: string }[] = [
   { key: "motion", label: "Mișcare" },
   { key: "alarm", label: "Alarmă centrală" },
   { key: "access", label: "Control acces (ușă forțată…)" },
+  { key: "fire", label: "Foc / fum (cameră termică)" },
+  { key: "temperature", label: "Temperatură peste limită" },
   { key: "offline", label: "Cameră fără video" },
   { key: "tamper", label: "Cameră acoperită / mutată" },
 ];
@@ -198,6 +200,18 @@ export const DEFAULT_PROCEDURES: { name: string; triggers: string; steps: Proced
       { text: "Trimite echipajul de intervenție.", contactRole: "ECHIPAJ" },
       { text: "La efracție confirmată sau incendiu: 112.", contactRole: "POLITIE" },
       { text: "Anunță dispeceratul ENGIE.", contactRole: "ENGIE" },
+    ],
+  },
+  {
+    name: "Foc sau temperatură peste limită",
+    triggers: "fire,temperature",
+    ackTargetS: 20, closeTargetS: 900,
+    steps: [
+      { text: "Verifică imediat pe camera termică și pe cea vizibilă: flacără, fum, ce echipament e fierbinte." },
+      { text: "Foc sau fum confirmat: sună ISU (112).", contactRole: "POMPIERI" },
+      { text: "Anunță dispeceratul ENGIE (posibilă scurgere / oprire stație).", contactRole: "ENGIE" },
+      { text: "Trimite echipajul doar la distanță de siguranță; nu intră pe stație.", contactRole: "ECHIPAJ" },
+      { text: "Temperatură mare fără foc: anunță responsabilul obiectivului.", contactRole: "RESPONSABIL" },
     ],
   },
   {

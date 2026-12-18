@@ -34,6 +34,7 @@ import cv2
 import numpy as np
 
 from rules import box_in_zones, is_armed, parse_schedule, parse_zones
+from thermal import THERMAL_CONF_SCALE, thermal_mode, thermal_prep
 from tracking import BAG_IDS, Rules, Tracker, evaluate, parse_advanced, parse_named_zones
 from streams import CameraReader, Frame
 
@@ -409,7 +410,7 @@ class Detector(threading.Thread):
         for i in range(0, len(jobs), BATCH_SIZE):
             chunk = jobs[i:i + BATCH_SIZE]
             try:
-                results = self._infer([f.image for _, f, _ in chunk])
+                results = self._infer([thermal_prep(f.image, thermal_mode(st.cam)) for st, f, _ in chunk])
             except Exception as e:  # noqa: BLE001
                 LOG.warning("inference error (%d frames): %s", len(chunk), e)
                 continue
@@ -571,9 +572,10 @@ class Detector(threading.Thread):
     def _detect(self, st: CameraState, frame: Frame, boxes: list[Box], now: float, verifying: int) -> int:
         """Returns 1 if a verification was started."""
         wanted = detect_classes(st.alarm_type)
+        k = THERMAL_CONF_SCALE if thermal_mode(st.cam) else 1.0  # thermal: lower thresholds
         best, best_label, valid_hit, best_box = 0.0, "object", False, None
         for b in boxes:
-            if b.cls not in wanted or b.conf < CONF:
+            if b.cls not in wanted or b.conf < CONF * k:
                 continue
             if not box_in_zones(b.xyxy, st.zones):
                 continue  # outside the camera's detection zones
@@ -581,7 +583,7 @@ class Detector(threading.Thread):
                 continue  # implausible size
             if b.conf > best:
                 best, best_label, best_box = b.conf, LABELS.get(b.cls, f"class_{b.cls}"), b
-                valid_hit = valid_hit or b.conf >= HIGH_CONF
+                valid_hit = valid_hit or b.conf >= HIGH_CONF * k
         if now - st.last_hit_at > HIT_GAP_RESET:
             st.consecutive_hits = 0
         if not valid_hit:
@@ -616,9 +618,10 @@ class Detector(threading.Thread):
         if v is None:
             return
         wanted = verify_classes(st.alarm_type)
+        k = THERMAL_CONF_SCALE if thermal_mode(st.cam) else 1.0
         best_cls, best_conf, best_box = None, 0.0, None
         for b in boxes:
-            if b.cls in wanted and b.conf >= VERIFY_HIGH_CONF and b.conf > best_conf \
+            if b.cls in wanted and b.conf >= VERIFY_HIGH_CONF * k and b.conf > best_conf \
                     and box_in_zones(b.xyxy, st.zones):
                 best_cls, best_conf, best_box = b.cls, b.conf, b
         i = v.samples
