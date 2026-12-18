@@ -16,10 +16,14 @@ export async function sendEmail({
   to,
   subject,
   body,
+  html,
+  attachments,
 }: {
   to: string;
   subject: string;
   body: string;
+  html?: string;
+  attachments?: { filename: string; path?: string; content?: Buffer; cid?: string; contentType?: string }[];
 }) {
   try {
     const info = await transporter.sendMail({
@@ -27,6 +31,8 @@ export async function sendEmail({
       to,
       subject,
       text: body,
+      ...(html && { html }),
+      ...(attachments?.length && { attachments }),
     });
     return { success: true, messageId: info.messageId };
   } catch (error) {

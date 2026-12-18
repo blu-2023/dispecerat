@@ -20,6 +20,7 @@ export async function GET() {
         smtpUser: true,
         smtpPass: true,
         smtpFrom: true,
+        dailyReportTo: true,
       },
     });
     if (!org) return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -32,7 +33,7 @@ export async function GET() {
 export async function PUT(request: Request) {
   try {
     const orgId = await getOrgId();
-    const { name, email, phone, address, smtpHost, smtpPort, smtpUser, smtpPass, smtpFrom } =
+    const { name, email, phone, address, smtpHost, smtpPort, smtpUser, smtpPass, smtpFrom, dailyReportTo } =
       await request.json();
 
     const org = await prisma.organization.update({
@@ -47,6 +48,7 @@ export async function PUT(request: Request) {
         smtpUser: smtpUser || null,
         smtpPass: smtpPass || null,
         smtpFrom: smtpFrom || null,
+        ...(dailyReportTo !== undefined && { dailyReportTo: String(dailyReportTo).trim() || null }),
       },
     });
 

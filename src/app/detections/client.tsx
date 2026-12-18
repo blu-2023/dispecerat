@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import DecisionButtons, { STATUS_BADGE } from "@/components/alerts/DecisionButtons";
 import { STATUS_LABEL, type DetectionStatus } from "@/lib/detection-rules";
 
@@ -14,6 +15,7 @@ export type DetectionRow = {
   confidence: number;
   verified: boolean;
   snapshotPath: string | null;
+  hasClip: boolean;
   status: DetectionStatus;
   note: string | null;
   handledBy: string | null;
@@ -69,6 +71,9 @@ export default function DetectionsTable({ rows: initial }: { rows: DetectionRow[
                 <td className="py-2 pr-3 whitespace-nowrap">
                   <div>{r.label} · {r.confidence.toFixed(2)}</div>
                   <div className="text-xs text-muted-foreground">{r.verified ? "verificat AI" : "neverificat"}</div>
+                  <Link href={`/detections/${r.id}/report`} className="text-xs text-blue-400 hover:underline">
+                    raport{r.hasClip ? " + clip" : ""} →
+                  </Link>
                 </td>
                 <td className="py-2 pr-3 min-w-[260px]">
                   {open ? (

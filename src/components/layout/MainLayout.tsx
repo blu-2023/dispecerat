@@ -16,6 +16,11 @@ export default function MainLayout({
   const isLoginPage = pathname === "/login";
   const isFullscreenWall = /^\/walls\/[^/]+$/.test(pathname) && !pathname.endsWith("/edit");
 
+  // Printable event report: no chrome, so "Save as PDF" prints only the report.
+  if (/^\/detections\/[^/]+\/report$/.test(pathname)) {
+    return <>{children}</>;
+  }
+
   if (isLoginPage) {
     return <>{children}</>;
   }

@@ -130,12 +130,22 @@ class FakeReader:
     def stop(self): pass
     def decode_all_frames_for(self, s): self.full += 1
 
+    clips: list = []
+    cancelled: list = []
+
+    def start_clip(self, path, seconds=30):
+        self.clips = self.clips + [path]
+        return path
+
+    def cancel_clip(self, path):
+        self.cancelled = self.cancelled + [path]
+
     def latest(self):
         self.seq += 1  # a new, different frame every time (motion)
         return Frame(self.rng.integers(0, 255, (90, 160, 3), dtype=np.uint8), self.seq, time.time())
 
 
-def make_detector(n_cams=3, alarm="person"):
+def make_detector(n_cams=3, alarm="person", clips_dir=None):
     events = []
     model = FakeModel()
     readers = {}
@@ -144,7 +154,8 @@ def make_detector(n_cams=3, alarm="person"):
         readers[cam["id"]] = FakeReader()
         return readers[cam["id"]]
 
-    det = D.Detector(model, "cpu", events.append, lambda cid, img: f"/snap/{cid}.jpg", reader_factory=factory)
+    det = D.Detector(model, "cpu", events.append, lambda cid, img: f"/snap/{cid}.jpg", reader_factory=factory,
+                     clips_dir=clips_dir)
     det.set_cameras([{"id": f"cam{i}", "rtspUrl": f"rtsp://h/{i}", "alarmType": alarm} for i in range(n_cams)])
     return det, model, events, readers
 
@@ -255,3 +266,65 @@ def test_disarmed_camera_is_not_analysed():
                       "armSchedule": [{"days": [1, 2, 3, 4, 5], "start": "18:00", "end": "07:00"}]}])
     run_for(det, now, 30)
     assert model.calls == [] and events == []
+
+
+# --- event clips with pre-event buffer ----------------------------------------
+
+class ClipReader(CountingReader):
+    def __init__(self, *a, clip_path, clip_seconds, at=10.0, **kw):
+        super().__init__(*a, **kw)
+        self.clip_path, self.clip_seconds, self.at, self.requested = clip_path, clip_seconds, at, False
+
+    def _record(self, stream, packet):
+        if not self.requested and packet.pts is not None and float(packet.pts * packet.time_base) >= self.at:
+            self.requested = True
+            self.start_clip(self.clip_path, self.clip_seconds)
+        super()._record(stream, packet)
+
+
+def _duration(path):
+    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],
+                         capture_output=True, text=True, check=True).stdout
+    return float(out.strip())
+
+
+def test_clip_includes_seconds_before_the_event(ts_file, tmp_path):
+    path = str(tmp_path / "clip.mp4")
+    r = ClipReader("c1", ts_file, use_substream=False, clip_path=path, clip_seconds=8)
+    r.run()
+    assert Path(path).exists() and not Path(path + ".part").exists()
+    # requested at t=10 s with 5 s pre-buffer: starts at the keyframe at 4 s, ends at 13 s
+    assert 8.5 <= _duration(path) <= 10.5
+
+
+def test_cancelled_clip_is_deleted(ts_file, tmp_path):
+    path = str(tmp_path / "clip.mp4")
+
+    class Cancelling(ClipReader):
+        def _record(self, stream, packet):
+            super()._record(stream, packet)
+            if self._clip is not None and self._clip["packets"] > 30:
+                self.cancel_clip(self.clip_path)
+
+    Cancelling("c1", ts_file, use_substream=False, clip_path=path, clip_seconds=8).run()
+    assert not Path(path).exists() and not Path(path + ".part").exists()
+
+
+def test_alert_carries_clip_and_suppressed_clip_is_cancelled():
+    det, model, events, readers = make_detector(n_cams=1, clips_dir="/clips")
+    run_for(det, 1000.0, 30)
+    alert = next(e for e in events if e.get("verification", {}).get("verified"))
+    assert alert["clipPath"].startswith("/clips/cam0-") and alert["clipPath"] in readers["cam0"].clips
+
+    det, model, events, readers = make_detector(n_cams=1, clips_dir="/clips")
+    t = run_for(det, 1000.0, D.SAMPLE_EVERY * (D.REQUIRED_HITS + 1))
+    model.person = False
+    run_for(det, t, D.VERIFY_DURATION + 3)
+    assert readers["cam0"].cancelled == readers["cam0"].clips[:1]
+
+
+def test_marked_snapshot_draws_the_box():
+    img = np.zeros((90, 160, 3), dtype=np.uint8)
+    marked = D.mark_frame(img, D.Box(0, 0.9, 0.2, (0.25, 0.25, 0.75, 0.75)), "person", [])
+    assert marked[22, 60].tolist() == [0, 0, 255] or marked[23, 60].tolist() == [0, 0, 255]  # red top edge
+    assert img.sum() == 0  # original untouched

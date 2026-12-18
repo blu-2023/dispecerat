@@ -136,6 +136,27 @@ Estimările pentru GPU nu sunt încă măsurate pe serverul real: urmărește li
 
 După actualizare, rulează `npx prisma db push` (câmpuri noi pe `Camera` și `CameraDetection`).
 
+## Raport de eveniment, clip 30 s și raport zilnic
+
+- **Clip 30 s cu secundele dinainte**: worker-ul ține în memorie ultimele `YOLO_CLIP_PRE_SECONDS` (5 s) din
+  substream-ul fiecărei camere, ca pachete nedecodate (~0,3 MB/cameră). La prima detecție pornește clipul
+  de `YOLO_CLIP_SECONDS` (30 s) care începe cu acel buffer, fără re-codare, în `yolo-worker/clips/`
+  (`YOLO_CLIPS_DIR`). Dacă verificarea nu confirmă, clipul e șters. Cât timp se înregistrează, fișierul are
+  extensia `.part`.
+- **Poză marcată**: snapshot-ul are chenarul detecției, eticheta, zonele și ora desenate pe el.
+- **Pagina de raport** (`/detections/{id}/report`, link „raport” în Evenimente AI): toate datele evenimentului,
+  decizia dispecerului, poza și clipul. „Salvează PDF / Printează” scoate un A4 curat; „Trimite pe email”
+  trimite raportul cu poza în mesaj și clipul atașat (dacă are sub 15 MB).
+- **Raport zilnic pe email**: destinatarii se setează în Setări („Raport zilnic evenimente AI”). Worker-ul AI cere
+  trimiterea în fiecare zi la `DAILY_REPORT_AT` (implicit `07:00`, gol = oprit), pentru ziua precedentă:
+  totaluri pe decizie + lista celor confirmate, escaladate și nepreluate. Manual: butonul din Evenimente AI
+  sau `curl -X POST -H "x-yolo-token: $YOLO_INGEST_TOKEN" http://server:3000/api/reports/daily?date=2026-12-18`.
+- Pentru linkurile din email setează `PUBLIC_BASE_URL` (ex. `http://192.168.1.100:3000`). Emailul folosește
+  `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM`.
+- Curățenie: `find yolo-worker/clips -mtime +30 -delete` în cron (clipurile ocupă ~2 MB fiecare).
+
+După actualizare: `npx prisma db push`.
+
 ## Tokens & securitate
 
 `.env` are:

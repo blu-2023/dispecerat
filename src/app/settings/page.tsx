@@ -22,6 +22,7 @@ interface OrgData {
   smtpUser: string;
   smtpPass: string;
   smtpFrom: string;
+  dailyReportTo: string;
   plan: string;
 }
 
@@ -44,6 +45,7 @@ export default function SettingsPage() {
           smtpUser: data.smtpUser || "",
           smtpPass: data.smtpPass || "",
           smtpFrom: data.smtpFrom || "",
+          dailyReportTo: data.dailyReportTo || "",
         });
         setLoading(false);
       })

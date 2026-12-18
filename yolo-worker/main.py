@@ -59,6 +59,9 @@ MODEL_NAME = os.environ.get("YOLO_MODEL", "yolov8n.pt")
 # Detection thresholds (YOLO_CONFIDENCE, YOLO_SAMPLE_SECONDS, ...) live in detector.py.
 SNAPSHOTS_DIR = Path(os.environ.get("YOLO_SNAPSHOTS_DIR", str(Path(__file__).resolve().parent / "snapshots")))
 SNAPSHOTS_DIR.mkdir(parents=True, exist_ok=True)
+# 30 s event clips (with a few seconds before the event), served by the web app.
+CLIPS_DIR = Path(os.environ.get("YOLO_CLIPS_DIR", str(Path(__file__).resolve().parent / "clips")))
+CLIPS_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def pick_device():
@@ -171,6 +174,35 @@ async def reload_loop():
         await asyncio.sleep(60)
 
 
+DAILY_REPORT_AT = os.environ.get("DAILY_REPORT_AT", "07:00").strip()  # "" = off
+
+
+async def daily_report_loop():
+    """Each day at DAILY_REPORT_AT (server time) ask the web app to e-mail
+    yesterday's AI events report to the recipients set in Setări."""
+    if not DAILY_REPORT_AT:
+        return
+    try:
+        hh, mm = (int(x) for x in DAILY_REPORT_AT.split(":"))
+    except ValueError:
+        LOG.warning("DAILY_REPORT_AT=%r invalid (use HH:MM) — daily report off", DAILY_REPORT_AT)
+        return
+    from datetime import datetime, timedelta
+    while True:
+        now = datetime.now()
+        nxt = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
+        if nxt <= now:
+            nxt += timedelta(days=1)
+        await asyncio.sleep((nxt - now).total_seconds())
+        try:
+            r = await asyncio.to_thread(
+                requests.post, f"{WEB}/api/reports/daily", headers={"x-yolo-token": TOKEN}, timeout=60)
+            LOG.info("daily report: %s %s", r.status_code, r.text[:300])
+        except Exception as e:
+            LOG.warning("daily report failed: %s", e)
+        await asyncio.sleep(61)
+
+
 async def main():
     global loop_ref, event_queue, model, detector
     loop_ref = asyncio.get_running_loop()
@@ -182,11 +214,12 @@ async def main():
         LOG.info("loading model %s on %s", MODEL_NAME, DEVICE)
         model = YOLO(MODEL_NAME)
 
-    detector = Detector(model, DEVICE, push_factory(), save_snapshot)
+    detector = Detector(model, DEVICE, push_factory(), save_snapshot, clips_dir=str(CLIPS_DIR))
     detector.start()
 
     asyncio.create_task(broadcaster())
     asyncio.create_task(reload_loop())
+    asyncio.create_task(daily_report_loop())
 
     LOG.info("ws server on %s:%d", WS_HOST, WS_PORT)
     async with websockets.serve(ws_handler, WS_HOST, WS_PORT):
