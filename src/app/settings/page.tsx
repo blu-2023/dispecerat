@@ -25,6 +25,7 @@ interface OrgData {
   smtpPass: string;
   smtpFrom: string;
   dailyReportTo: string;
+  monthlyReportTo: string;
   talkdownAudio: string | null;
   plan: string;
 }
@@ -49,6 +50,7 @@ export default function SettingsPage() {
           smtpPass: data.smtpPass || "",
           smtpFrom: data.smtpFrom || "",
           dailyReportTo: data.dailyReportTo || "",
+          monthlyReportTo: data.monthlyReportTo || "",
         });
         setLoading(false);
       })

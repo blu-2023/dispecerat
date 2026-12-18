@@ -20,6 +20,7 @@ interface OrgData {
   smtpPass: string;
   smtpFrom: string;
   dailyReportTo: string;
+  monthlyReportTo: string;
   plan: string;
 }
 
@@ -170,6 +171,18 @@ export default function SettingsForm({ org }: { org: OrgData }) {
             <p className="text-xs text-muted-foreground">
               Separați prin virgulă. Gol = raportul zilnic nu se trimite. Se trimite în fiecare dimineață
               (ora din DAILY_REPORT_AT a worker-ului AI, implicit 07:00) pentru ziua precedentă.
+            </p>
+          </div>
+          <div className="space-y-2">
+            <Label>Raport lunar de indicatori — destinatari</Label>
+            <Input
+              value={form.monthlyReportTo}
+              onChange={(e) => update("monthlyReportTo", e.target.value)}
+              placeholder="engie.securitate@…, director@firma.ro"
+            />
+            <p className="text-xs text-muted-foreground">
+              Pe 1 ale lunii, la aceeași oră, pentru luna trecută: alerte, alarme false, timp de reacție și
+              disponibilitatea camerelor pe fiecare obiectiv. Se vede oricând în pagina Indicatori.
             </p>
           </div>
         </CardContent>

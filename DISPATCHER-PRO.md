@@ -315,6 +315,22 @@ Pe evenimentul salvat: `ackAt` (preluat), `handledAt` (decis) și `procedureLog`
 
 După merge: `npx prisma db push`.
 
+## Indicatori și raport lunar
+
+Pagina **Indicatori** (`/kpi`) arată pe o lună (și pe un obiectiv, opțional):
+
+- alerte, confirmate, escaladate, alarme false (și procentul), nepreluate;
+- timpul de preluare (mediană și 90%), procentul preluat în ținta procedurii, timpul până la decizie;
+- disponibilitatea camerelor (timpul fără video sau acoperite, din istoricul stării camerelor);
+- alarmele de la centrale (SEKA) și sesizările;
+- alerte pe zi, pe tip de alertă și pe dispecer.
+
+Butoane: „Salvează PDF” (print A4 landscape), CSV (se deschide în Excel), „Trimite pe e-mail” (admin).
+
+Raportul lunar pe e-mail: destinatarii din Setări („Raport lunar de indicatori”). Worker-ul AI îl cere pe 1 ale lunii, la ora raportului zilnic (`DAILY_REPORT_AT`), pentru luna trecută; merge și cu cron: `curl -X POST -H "x-yolo-token: $YOLO_INGEST_TOKEN" http://localhost:3000/api/reports/monthly`. Tabelul e atașat ca CSV.
+
+După merge: `npx prisma db push` (câmp nou Organization.monthlyReportTo).
+
 ## Tokens & securitate
 
 `.env` are:

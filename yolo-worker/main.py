@@ -465,6 +465,14 @@ async def daily_report_loop():
             LOG.info("daily report: %s %s", r.status_code, r.text[:300])
         except Exception as e:
             LOG.warning("daily report failed: %s", e)
+        if datetime.now().day == 1:
+            # monthly indicators for the month that just ended
+            try:
+                r = await asyncio.to_thread(
+                    requests.post, f"{WEB}/api/reports/monthly", headers={"x-yolo-token": TOKEN}, timeout=120)
+                LOG.info("monthly report: %s %s", r.status_code, r.text[:300])
+            except Exception as e:
+                LOG.warning("monthly report failed: %s", e)
         await asyncio.sleep(61)
 
 

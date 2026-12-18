@@ -21,6 +21,7 @@ export async function GET() {
         smtpPass: true,
         smtpFrom: true,
         dailyReportTo: true,
+        monthlyReportTo: true,
         talkdownAudio: true,
       },
     });
@@ -34,7 +35,7 @@ export async function GET() {
 export async function PUT(request: Request) {
   try {
     const orgId = await getOrgId();
-    const { name, email, phone, address, smtpHost, smtpPort, smtpUser, smtpPass, smtpFrom, dailyReportTo } =
+    const { name, email, phone, address, smtpHost, smtpPort, smtpUser, smtpPass, smtpFrom, dailyReportTo, monthlyReportTo } =
       await request.json();
 
     const org = await prisma.organization.update({
@@ -50,6 +51,7 @@ export async function PUT(request: Request) {
         smtpPass: smtpPass || null,
         smtpFrom: smtpFrom || null,
         ...(dailyReportTo !== undefined && { dailyReportTo: String(dailyReportTo).trim() || null }),
+        ...(monthlyReportTo !== undefined && { monthlyReportTo: String(monthlyReportTo).trim() || null }),
       },
     });
 

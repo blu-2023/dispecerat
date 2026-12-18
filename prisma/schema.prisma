@@ -24,6 +24,8 @@ model Organization {
   smtpFrom  String?
   // Daily AI events report: comma-separated recipients. Empty = not sent.
   dailyReportTo String?
+  // Monthly indicators report (1st of the month, for the month before): recipients, comma separated.
+  monthlyReportTo String?
   // Talk-down message played on camera speakers / IP horns (file in data/audio).
   talkdownAudio String?
   // Phone notifications (Telegram): bot token from @BotFather and the chat ids
