@@ -23,6 +23,7 @@ import { Bell, BellOff, Volume2, VolumeX, X } from "lucide-react";
 import Link from "next/link";
 import DecisionButtons, { STATUS_BADGE, type Decision } from "./DecisionButtons";
 import ResponseButtons from "./ResponseButtons";
+import ProcedurePanel, { HealthProcedure } from "./ProcedurePanel";
 import { workerWsUrl } from "@/lib/worker-ws";
 import { STATUS_LABEL } from "@/lib/detection-rules";
 
@@ -57,7 +58,7 @@ function alertTitle(label?: string) {
 }
 
 type HealthEvent = { type: "health"; healthCameraId: string; status: string; message?: string };
-type HealthToast = { cameraName: string; siteName?: string; status: string; message?: string; at: number };
+type HealthToast = { cameraId: string; cameraName: string; siteName?: string; status: string; message?: string; at: number };
 
 type CameraInfo = { id: string; name: string; alertActions?: string | null; site?: { id: string; name: string; code: string; mapImage?: string | null } };
 
@@ -140,6 +141,7 @@ export default function AlertCenter() {
     function handleHealth(ev: HealthEvent) {
       const cam = camMap[ev.healthCameraId];
       setHealthToast({
+        cameraId: ev.healthCameraId,
         cameraName: cam?.name || ev.healthCameraId,
         siteName: cam?.site ? `${cam.site.code} · ${cam.site.name}` : undefined,
         status: ev.status,
@@ -224,7 +226,7 @@ export default function AlertCenter() {
 
       {/* Top-right toast (latest detection) */}
       {toast && (
-        <div className="fixed top-4 right-4 z-[100] w-80 max-w-[90vw] animate-in slide-in-from-right shadow-2xl">
+        <div className={`fixed top-4 right-4 z-[100] ${toast.detectionId ? "w-96" : "w-80"} max-w-[90vw] max-h-[calc(100vh-2rem)] overflow-y-auto animate-in slide-in-from-right shadow-2xl`}>
           <div className="rounded-lg border-2 border-red-600 bg-red-950/95 backdrop-blur p-3 flex gap-3">
             {snapshotUrl(toast.snapshotPath) ? (
               <img
@@ -255,7 +257,8 @@ export default function AlertCenter() {
             </div>
           </div>
           {toast.detectionId && (
-            <div className="rounded-b-lg border-2 border-t-0 border-red-600 bg-red-950/95 px-3 pb-3 -mt-1 pt-2">
+            <div className="rounded-b-lg border-2 border-t-0 border-red-600 bg-red-950/95 px-3 pb-3 -mt-1 pt-2 space-y-2 text-white">
+              <ProcedurePanel key={`p-${toast.detectionId}`} detectionId={toast.detectionId} />
               <DecisionButtons
                 key={toast.detectionId}
                 detectionId={toast.detectionId}
@@ -286,6 +289,9 @@ export default function AlertCenter() {
             {healthToast.message} · {new Date(healthToast.at).toLocaleTimeString("ro-RO")} ·{" "}
             <Link href="/system" className="underline">stare sistem</Link>
           </div>
+          {healthToast.status !== "online" && (
+            <HealthProcedure key={`${healthToast.cameraId}-${healthToast.at}`} cameraId={healthToast.cameraId} type={healthToast.status} />
+          )}
         </div>
       )}
 

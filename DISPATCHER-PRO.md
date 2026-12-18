@@ -295,6 +295,26 @@ anunță printr-o notificare (click = deschide folderul). Se oprește când serv
 Env: `RECORD_DIR`, `RECORD_KEEP_HOURS` (24), `RECORD_MAX_GB` (50), `RECORD_STREAM=main` (HD),
 `RECORD_WHEN_NO_AI=0` (doar la căderea serverului web), `FFMPEG_PATH`.
 
+## Proceduri și timp de reacție
+
+Pagina **Proceduri** (`/procedures`) ține ce face dispecerul la fiecare tip de alertă și telefoanele de urgență.
+
+- O procedură are: tipurile de alertă la care se aplică (persoană, vehicul, număr auto, staționare, linie, obiect abandonat, mișcare, cameră căzută / acoperită sau „orice alertă”), obiectivul (sau toate), pașii și ținte de timp (preluare în X s, rezolvare în Y min).
+- Un pas poate cere un telefon (Poliție, ISU, Ambulanță, Dispecerat ENGIE, Echipaj, Responsabil obiectiv); în alertă apar numerele potrivite, ale obiectivului întâi, apoi cele generale.
+- Procedura obiectivului bate procedura generală; una care numește tipul bate „orice alertă”.
+- Butonul „Adaugă procedurile standard” pune 4 proceduri pentru stații gaz (intruziune, vehicul / listă neagră, obiect abandonat, cameră căzută), de modificat după nevoie.
+- Doar ADMIN / DIRECTOR modifică procedurile; dispecerii le văd.
+
+În alertă (toast-ul din dreapta sus):
+
+- cronometru de la alertă; „Preiau” pornește timpul de reacție (se înroșește după ținta procedurii);
+- pașii de bifat, fiecare cu ora și dispecerul; apăsarea pe un telefon îl sună (`tel:`) și îl trece în jurnal;
+- la camerele căzute / acoperite apare procedura, doar de citit.
+
+Pe evenimentul salvat: `ackAt` (preluat), `handledAt` (decis) și `procedureLog` (copia pașilor și jurnalul). Raportul evenimentului arată „preluat în / decis în” și desfășurarea pas cu pas, cu pașii nebifați. Decizia fără „Preiau” (și cea de pe telefon) contează și ca preluare.
+
+După merge: `npx prisma db push`.
+
 ## Tokens & securitate
 
 `.env` are:

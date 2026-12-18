@@ -24,7 +24,8 @@ export async function applyDecision(opts: {
 
   const updated = await prisma.cameraDetection.update({
     where: { id },
-    data: { status, note, handledById: userId, handledAt: new Date() },
+    // deciding also takes the alert, if nobody pressed "Preiau" before
+    data: { status, note, handledById: userId, handledAt: new Date(), ...(!detection.ackAt && { ackAt: new Date(), ackById: userId }) },
     include: { handledBy: { select: { name: true } } },
   });
 
