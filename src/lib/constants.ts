@@ -64,6 +64,7 @@ export const roleLabels: Record<string, string> = {
   DISPECERAT: "Dispecer",
   ADMIN: "Administrator",
   DIRECTOR: "Director",
+  OBSERVATOR: "Observator (doar citire)",
 };
 
 export const roleOptions = Object.entries(roleLabels).map(

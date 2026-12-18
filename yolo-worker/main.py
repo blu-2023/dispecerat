@@ -507,6 +507,37 @@ async def daily_report_loop():
         await asyncio.sleep(61)
 
 
+RETENTION_AT = os.environ.get("RETENTION_AT", "03:30").strip()  # "" = off
+
+
+async def retention_loop():
+    """Once a day ask the web app to delete data older than each
+    organization's retention (Setări → Securitate): alerts with their clips
+    and snapshots, plate reads, access events, old audit entries."""
+    if not RETENTION_AT:
+        return
+    try:
+        hh, mm = (int(x) for x in RETENTION_AT.split(":"))
+    except ValueError:
+        LOG.warning("RETENTION_AT=%r invalid (use HH:MM) — retention off", RETENTION_AT)
+        return
+    from datetime import datetime, timedelta
+    while True:
+        now = datetime.now()
+        nxt = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
+        if nxt <= now:
+            nxt += timedelta(days=1)
+        await asyncio.sleep((nxt - now).total_seconds())
+        if is_leader:
+            try:
+                r = await asyncio.to_thread(
+                    requests.post, f"{WEB}/api/maintenance/retention", headers={"x-yolo-token": TOKEN}, timeout=300)
+                LOG.info("retention: %s %s", r.status_code, r.text[:300])
+            except Exception as e:
+                LOG.warning("retention failed: %s", e)
+        await asyncio.sleep(61)
+
+
 async def main():
     global loop_ref, event_queue, model, detector, responder, anpr, notifier, thermal
     loop_ref = asyncio.get_running_loop()
@@ -534,6 +565,7 @@ async def main():
     asyncio.create_task(lease_loop())
     asyncio.create_task(reload_loop())
     asyncio.create_task(daily_report_loop())
+    asyncio.create_task(retention_loop())
     asyncio.create_task(health_loop())
 
     LOG.info("ws server on %s:%d", WS_HOST, WS_PORT)

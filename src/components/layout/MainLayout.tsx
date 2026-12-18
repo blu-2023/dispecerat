@@ -38,7 +38,15 @@ export default function MainLayout({
       <div className="w-px bg-black min-h-screen" />
       <div className="flex-1 flex flex-col">
         <Header />
-        <main className="flex-1 p-6 bg-slate-900">{children}</main>
+        <main className="flex-1 p-6 bg-slate-900">
+          {session?.user?.must2fa && pathname !== "/security" && (
+            <div className="mb-4 rounded border border-amber-700 bg-amber-900/20 p-3 text-sm text-amber-300">
+              Organizația cere autentificare în doi pași. Până o activezi poți doar să vezi, nu și să modifici.{" "}
+              <a href="/security" className="underline font-medium">Activează 2FA acum</a>
+            </div>
+          )}
+          {children}
+        </main>
       </div>
       {session?.user && <AlertCenter />}
     </div>

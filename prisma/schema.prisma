@@ -34,6 +34,13 @@ model Organization {
   telegramChats    String?
   // Shift changes, local time, comma separated (e.g. "07:00,19:00").
   shiftChanges     String?
+  // Security / GDPR (Setări → Securitate)
+  require2fa          Boolean @default(false) // every user must set up 2FA
+  sessionHours        Int     @default(12)    // log out after N hours
+  retentionDays       Int     @default(90)    // AI alerts, snapshots, clips, crews' dispatches
+  plateRetentionDays  Int     @default(30)    // plate reads (personal data)
+  accessRetentionDays Int     @default(90)    // access control events
+  auditRetentionDays  Int     @default(730)   // audit log, camera health history
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -63,8 +70,15 @@ model User {
   name           String
   email          String       @unique
   passwordHash   String
-  role           String       @default("DISPECERAT") // DISPECERAT, ADMIN, DIRECTOR
+  role           String       @default("DISPECERAT") // DISPECERAT, ADMIN, DIRECTOR, OBSERVATOR (read only)
   active         Boolean      @default(true)
+  // Two-factor (TOTP, Google / Microsoft Authenticator). The secret is set at
+  // setup and becomes active after the first valid code.
+  totpSecret     String?
+  totpEnabled    Boolean      @default(false)
+  failedLogins   Int          @default(0)
+  lockedUntil    DateTime?
+  lastLoginAt    DateTime?
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 
@@ -419,15 +433,23 @@ model EmailTemplate {
 model AuditLog {
   id             String   @id @default(cuid())
   organizationId String
-  userId         String
+  // null = system / phone / failed login of an unknown user
+  userId         String?
   action         String
   entityType     String
   entityId       String?
   details        String?
+  ip             String?
+  // Tamper evidence: each entry's hash covers its fields and the previous
+  // entry's hash (per organization). See src/lib/audit-chain.ts.
+  prevHash       String?
+  hash           String?
   createdAt      DateTime @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  user         User         @relation(fields: [userId], references: [id])
+  user         User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
 }
 
 model SekaReceiver {

@@ -11,6 +11,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [otp, setOtp] = useState("");
+  const [needOtp, setNeedOtp] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const router = useRouter();
@@ -23,11 +25,22 @@ export default function LoginPage() {
     const result = await signIn("credentials", {
       email,
       password,
+      otp,
       redirect: false,
     });
 
     if (result?.error) {
-      setError("Email sau parolă incorectă");
+      if (result.error === "OTP_REQUIRED") {
+        setNeedOtp(true);
+        setError("");
+      } else if (result.error === "OTP_INVALID") {
+        setNeedOtp(true);
+        setError("Cod 2FA incorect");
+      } else if (result.error === "LOCKED") {
+        setError("Cont blocat temporar după prea multe încercări greșite. Încearcă peste 15 minute sau cere deblocarea unui administrator.");
+      } else {
+        setError("Email sau parolă incorectă");
+      }
       setLoading(false);
     } else {
       router.push("/dashboard");
@@ -69,6 +82,23 @@ export default function LoginPage() {
                 required
               />
             </div>
+            {needOtp && (
+              <div className="space-y-2">
+                <Label htmlFor="otp">Cod din aplicația de autentificare</Label>
+                <Input
+                  id="otp"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  autoFocus
+                  maxLength={6}
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value)}
+                  placeholder="123456"
+                  className="font-mono tracking-widest"
+                  required
+                />
+              </div>
+            )}
             {error && (
               <p className="text-sm text-red-400 text-center">{error}</p>
             )}

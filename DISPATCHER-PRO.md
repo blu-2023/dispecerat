@@ -397,6 +397,37 @@ Pagina **Obiective live** (`/overview`): câte o casetă pe obiectiv, actualizat
   - linkuri spre alerte, planul obiectivului și indicatori.
 - Căutare după cod / nume / client și „doar probleme”, pentru zeci de stații.
 
+## Securitate, audit și date personale (GDPR / NIS2)
+
+Pagina **Securitate** (`/security`):
+
+- **2FA (TOTP)** pe fiecare cont: cod QR pentru Google / Microsoft Authenticator, 2FAS etc. La autentificare se cere și codul de 6 cifre. Administratorul poate reseta 2FA (telefon pierdut) din **Utilizatori**.
+- **Blocare cont**: după 5 încercări greșite (parolă sau cod), contul se blochează 15 minute. Administratorul îl poate debloca din **Utilizatori**.
+- **2FA obligatoriu** pentru toată organizația (se poate activa doar după ce administratorul și-a activat 2FA). Până își configurează 2FA, un cont poate doar să vadă: orice modificare prin API e refuzată, iar în aplicație apare un banner.
+- **Deconectare automată** după N ore (implicit 12).
+- **Rol „Observator (doar citire)”**: vede tot, nu poate modifica nimic (pentru ENGIE sau auditori). Regula e aplicată central în `src/proxy.ts`: orice cerere care nu e GET spre `/api` este refuzată cu 403.
+- **Jurnal de audit cu amprentă**:
+  - Fiecare intrare are `hash = sha256(hash anterior + câmpuri)`, calculat automat în `src/lib/prisma.ts` la orice `auditLog.create`.
+  - „Verifică acum” (`GET /api/audit/verify`) arată dacă vreo intrare a fost modificată sau ștearsă din mijloc.
+  - Export CSV complet: `GET /api/audit/export`, pentru administratori și observatori.
+  - Jurnalul conține: autentificări (reușite, greșite, blocări, cu IP), 2FA, decizii pe alerte, modificări de setări și de politică, ștergerile automate.
+- **Păstrarea datelor** (configurabilă):
+
+  | Date | Implicit | Interval permis |
+  |---|---|---|
+  | Alerte AI, imagini, clipuri, intervenții închise | 90 zile | 7–3650 |
+  | Numere auto citite | 30 zile | 1–3650 |
+  | Control acces | 90 zile | 7–3650 |
+  | Jurnal audit, istoric camere | 730 zile | 180–3650 |
+
+  Worker-ul YOLO apelează `POST /api/maintenance/retention` zilnic la `RETENTION_AT` (implicit `03:30`; gol = oprit). Fișierele rămase fără înregistrare sunt șterse după cea mai lungă perioadă de păstrare. Fiecare rulare intră în audit.
+  - Indicatorii lunari pentru luni mai vechi decât păstrarea alertelor nu mai pot fi recalculați. Rapoartele lunare trimise pe email rămân.
+- **Setări**: parola SMTP nu mai pleacă din server (GET întoarce `********`), iar modificarea setărilor e permisă doar administratorilor.
+
+După merge: `npm install` (`qrcode`) și `npx prisma db push`. Sesiunile vechi rămân valide până la expirare. Pentru producție setează `NEXTAUTH_SECRET`.
+
+Ce rămâne la operator: semnalizarea camerelor, DPIA, registrul de prelucrări, contractul de împuternicire cu ENGIE.
+
 ## Tokens & securitate
 
 `.env` are:
