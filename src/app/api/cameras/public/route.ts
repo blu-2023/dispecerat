@@ -32,6 +32,8 @@ export async function GET(request: NextRequest) {
       httpPort: true,
       ptzChannel: true,
       alertActions: true,
+      anprMode: true,
+      anprAlert: true,
       organization: { select: { talkdownAudio: true } },
     },
     orderBy: [{ monitor: "asc" }, { position: "asc" }],

@@ -16,6 +16,17 @@ export const STATUS_LABEL: Record<DetectionStatus, string> = {
   ESCALATED: "Escaladat",
 };
 
+const LABEL_RO: Record<string, string> = {
+  person: "persoană", vehicle: "vehicul", car: "mașină", truck: "camion", bus: "autobuz",
+  motorcycle: "motocicletă", bicycle: "bicicletă", motion: "mișcare", plate: "număr auto",
+};
+
+/** "persoană", "număr auto · B123ABC: listă neagră" … for lists and reports. */
+export function detectionText(label: string, detail?: string | null): string {
+  const l = LABEL_RO[label] ?? label;
+  return detail ? `${l} · ${detail}` : l;
+}
+
 export const DAY_LABELS = ["Lu", "Ma", "Mi", "Jo", "Vi", "Sâ", "Du"];
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;

@@ -32,6 +32,7 @@ type DetectionEvent = {
   ts?: string;
   snapshotPath?: string | null;
   detectionId?: string;
+  detail?: string;
 };
 
 type Alert = DetectionEvent & {
@@ -46,6 +47,7 @@ type Alert = DetectionEvent & {
 const VEHICLE_LABELS = new Set(["vehicle", "car", "truck", "bus", "motorcycle", "bicycle"]);
 function alertTitle(label?: string) {
   if (label === "motion") return "Mișcare detectată";
+  if (label === "plate") return "Număr auto";
   if (label && VEHICLE_LABELS.has(label)) return "Vehicul detectat";
   return "Persoană detectată";
 }
@@ -234,6 +236,7 @@ export default function AlertCenter() {
                 <div className="text-xs uppercase tracking-wide text-red-300 font-bold">{alertTitle(toast.label)}</div>
                 <button onClick={dismissToast} className="text-red-300 hover:text-white"><X className="w-4 h-4" /></button>
               </div>
+              {toast.detail && <div className="font-mono font-bold text-white">{toast.detail}</div>}
               <div className="font-semibold text-white truncate">{toast.cameraName || toast.cameraId}</div>
               {toast.siteName && (
                 <div className="text-xs text-red-200/80 truncate">

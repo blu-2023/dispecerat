@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { getOrgId } from "@/lib/session";
 import { loadDetectionForReport } from "@/lib/reports";
 import { clipUrl, snapshotUrl } from "@/lib/media";
-import { STATUS_LABEL, isDetectionStatus } from "@/lib/detection-rules";
+import { STATUS_LABEL, detectionText, isDetectionStatus } from "@/lib/detection-rules";
 import ReportActions, { ClipPlayer } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +24,7 @@ export default async function EventReportPage({ params }: { params: Promise<{ id
     ["Client", d.camera.site.client.name],
     ["Obiectiv", `${d.camera.site.code} · ${d.camera.site.name}${d.camera.site.address ? ` — ${d.camera.site.address}` : ""}`],
     ["Cameră", d.camera.name],
-    ["Detecție", `${d.label} · încredere ${d.confidence.toFixed(2)} · ${d.verified ? "verificată AI (vot pe 8 s)" : "neverificată"}`],
+    ["Detecție", `${detectionText(d.label, d.detail)} · încredere ${d.confidence.toFixed(2)} · ${d.verified ? "verificată AI (vot pe 8 s)" : "neverificată"}`],
     ["Decizie dispecer", STATUS_LABEL[status]],
     ["Notă", d.note || "—"],
     ["Preluat de", d.handledBy ? `${d.handledBy.name}${d.handledAt ? `, ${fmt(d.handledAt)}` : ""}` : "—"],

@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import CameraForm from "../camera-form";
 import DetectionRules from "./detection-rules";
 import AlertActionsEditor from "./alert-actions";
+import AnprSettings from "./anpr-settings";
 import { guessVendor, isVendor, type AlertActions } from "@/lib/alert-actions";
 import { parseStored, type ArmRange, type DetectionZone } from "@/lib/detection-rules";
 
@@ -59,6 +60,7 @@ export default async function CameraEditPage({ params }: { params: Promise<{ id:
         }}
         guessedVendor={guessVendor(camera.rtspUrl)}
       />
+      <AnprSettings cameraId={camera.id} initialMode={camera.anprMode} initialAlert={camera.anprAlert} />
     </div>
   );
 }

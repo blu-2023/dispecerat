@@ -22,6 +22,7 @@ import {
   Wrench,
   ScanEye,
   Activity,
+  RectangleHorizontal,
 } from "lucide-react";
 
 const navigation = [
@@ -29,6 +30,7 @@ const navigation = [
   { name: "Pereți video", href: "/walls", icon: MonitorPlay },
   { name: "Camere", href: "/cameras", icon: Video },
   { name: "Evenimente AI", href: "/detections", icon: ScanEye },
+  { name: "Numere auto", href: "/plates", icon: RectangleHorizontal },
   { name: "Stare sistem", href: "/system", icon: Activity },
   { name: "NVR-uri & obiective", href: "/video-sites", icon: Camera },
   { name: "Sesizare nouă", href: "/incidents/new", icon: AlertTriangle },

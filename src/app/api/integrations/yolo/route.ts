@@ -30,8 +30,13 @@ export async function POST(request: NextRequest) {
       snapshotPath: body.snapshotPath || null,
       clipPath: typeof body.clipPath === "string" ? body.clipPath : null,
       verified: Boolean(body.verification?.verified),
+      detail: typeof body.detail === "string" ? body.detail.slice(0, 200) : null,
     },
   });
+  // A plate alert: link the plate read to its detection (report, search).
+  if (typeof body.plateReadId === "string") {
+    await prisma.plateRead.updateMany({ where: { id: body.plateReadId, cameraId: camera.id }, data: { detectionId: detection.id } });
+  }
 
   // If verified by AI and there is an open incident on this site, log to timeline.
   if (body.verification?.verified) {
