@@ -263,6 +263,18 @@ Serverul AI folosește long polling (`getUpdates`): are nevoie doar de acces la 
 `api.telegram.org`, nu de IP public. Env: `TELEGRAM_API` (proxy / server propriu Bot API),
 `NOTIFY_CLIP_WAIT_SECONDS` (60).
 
+## Căutare evenimente și predare de tură
+
+**Evenimente AI** are acum căutare: text (număr auto, zonă, linie, notă, cameră), tip (persoană,
+vehicul, număr auto, staționare, linie, obiect abandonat), obiectiv, cameră și interval de/până la.
+
+**Predare tură** (`/shift`): rezumatul turei curente (schimburile de tură se setează pe pagină,
+implicit 07:00 și 19:00, ora serverului: setează `TZ=Europe/Bucharest` și pentru aplicația web):
+alerte pe tip și decizie, **alerte nepreluate** (din ultimele 7 zile), escaladate, numere auto,
+incidente, camere cu probleme și PC-uri fără semnal. Dispecerul scrie observațiile, numele celui
+care preia și apasă „Predă tura”: rezumatul se îngheață într-un raport tipăribil (PDF, cu loc de
+semnături) care se poate trimite pe email. Predările anterioare rămân în listă.
+
 ## Tokens & securitate
 
 `.env` are:

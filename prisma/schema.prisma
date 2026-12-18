@@ -30,6 +30,8 @@ model Organization {
   // (people or groups) that get the alerts, comma separated.
   telegramBotToken String?
   telegramChats    String?
+  // Shift changes, local time, comma separated (e.g. "07:00,19:00").
+  shiftChanges     String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -46,6 +48,7 @@ model Organization {
   nvrs           Nvr[]
   tickets        Ticket[]
   plateEntries PlateEntry[]
+  shiftHandovers ShiftHandover[]
 }
 
 model User {
@@ -580,4 +583,23 @@ model PlateRead {
 
   @@index([plate, createdAt])
   @@index([createdAt])
+}
+
+// End-of-shift handover: what happened in the shift, what is still open, the
+// outgoing dispatcher's notes. `summary` is a JSON snapshot taken at handover.
+model ShiftHandover {
+  id             String   @id @default(cuid())
+  organizationId String
+  from           DateTime
+  to             DateTime
+  outgoingId     String?
+  outgoingName   String
+  incomingName   String?
+  notes          String?
+  summary        String
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, createdAt])
 }

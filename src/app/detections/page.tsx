@@ -14,7 +14,24 @@ const PERIODS = [
   { days: 30, label: "30 zile" },
 ];
 
-type SP = { days?: string; status?: string; camera?: string };
+type SP = { days?: string; status?: string; camera?: string; site?: string; type?: string; q?: string; from?: string; to?: string };
+
+// Event types for the search ("vehicle" covers every vehicle label).
+const TYPES: { value: string; label: string; labels: string[] }[] = [
+  { value: "person", label: "Persoană", labels: ["person"] },
+  { value: "vehicle", label: "Vehicul", labels: ["vehicle", "car", "truck", "bus", "motorcycle", "bicycle"] },
+  { value: "motion", label: "Mișcare", labels: ["motion"] },
+  { value: "plate", label: "Număr auto", labels: ["plate"] },
+  { value: "loitering", label: "Staționare", labels: ["loitering"] },
+  { value: "line_crossing", label: "Trecere linie", labels: ["line_crossing"] },
+  { value: "abandoned", label: "Obiect abandonat", labels: ["abandoned"] },
+];
+
+function parseLocal(v?: string): Date | null {
+  if (!v) return null;
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
 
 function daysAgo(days: number) {
   return new Date(Date.now() - days * 24 * 3600 * 1000);
@@ -33,10 +50,24 @@ export default async function DetectionsPage({ searchParams }: { searchParams: P
   const sp = await searchParams;
   const days = PERIODS.some(p => String(p.days) === sp.days) ? Number(sp.days) : 1;
   const status = isDetectionStatus(sp.status) ? sp.status : undefined;
-  const since = daysAgo(days);
+  const from = parseLocal(sp.from);
+  const to = parseLocal(sp.to);
+  const since = from ?? daysAgo(days);
+  const type = TYPES.find(t => t.value === sp.type);
+  const q = (sp.q ?? "").trim().slice(0, 100);
+  const custom = Boolean(from || to || type || q || sp.site);
 
-  const base = { camera: { organizationId: orgId }, createdAt: { gte: since } };
+  const base = {
+    camera: { organizationId: orgId, ...(sp.site && { siteId: sp.site }) },
+    createdAt: { gte: since, ...(to && { lte: to }) },
+    ...(type && { label: { in: type.labels } }),
+    ...(q && { OR: [{ detail: { contains: q } }, { note: { contains: q } }, { camera: { name: { contains: q } } }] }),
+  };
   const where = { ...base, ...(status && { status }), ...(sp.camera && { cameraId: sp.camera }) };
+  const [sites, cameras] = await Promise.all([
+    prisma.site.findMany({ where: { organizationId: orgId }, select: { id: true, code: true, name: true }, orderBy: { code: "asc" } }),
+    prisma.camera.findMany({ where: { organizationId: orgId }, select: { id: true, name: true, site: { select: { code: true } } }, orderBy: { name: "asc" } }),
+  ]);
 
   const [rows, byStatus, byCamera] = await Promise.all([
     prisma.cameraDetection.findMany({
@@ -108,14 +139,54 @@ export default async function DetectionsPage({ searchParams }: { searchParams: P
           {PERIODS.map(p => (
             <Link
               key={p.days}
-              href={hrefWith(sp, { days: String(p.days) })}
-              className={`rounded border px-3 py-1.5 text-sm ${p.days === days ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}
+              href={hrefWith(sp, { days: String(p.days), from: undefined, to: undefined })}
+              className={`rounded border px-3 py-1.5 text-sm ${p.days === days && !from ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}
             >
               {p.label}
             </Link>
           ))}
         </div>
       </div>
+
+      <form className="flex flex-wrap items-end gap-2 rounded-lg border p-3 text-sm">
+        {status && <input type="hidden" name="status" value={status} />}
+        {!from && <input type="hidden" name="days" value={String(days)} />}
+        <label className="space-y-1">
+          <div className="text-xs text-muted-foreground">Caută (număr, zonă, linie, notă, cameră)</div>
+          <input name="q" defaultValue={q} placeholder="ex. B123ABC, Poartă" className="h-9 w-56 rounded-md border border-input bg-background px-2" />
+        </label>
+        <label className="space-y-1">
+          <div className="text-xs text-muted-foreground">Tip</div>
+          <select name="type" defaultValue={type?.value ?? ""} className="h-9 rounded-md border border-input bg-background px-2">
+            <option value="">toate</option>
+            {TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+          </select>
+        </label>
+        <label className="space-y-1">
+          <div className="text-xs text-muted-foreground">Obiectiv</div>
+          <select name="site" defaultValue={sp.site ?? ""} className="h-9 max-w-[12rem] rounded-md border border-input bg-background px-2">
+            <option value="">toate</option>
+            {sites.map(s => <option key={s.id} value={s.id}>{s.code} · {s.name}</option>)}
+          </select>
+        </label>
+        <label className="space-y-1">
+          <div className="text-xs text-muted-foreground">Cameră</div>
+          <select name="camera" defaultValue={sp.camera ?? ""} className="h-9 max-w-[12rem] rounded-md border border-input bg-background px-2">
+            <option value="">toate</option>
+            {cameras.map(c => <option key={c.id} value={c.id}>{c.site.code} · {c.name}</option>)}
+          </select>
+        </label>
+        <label className="space-y-1">
+          <div className="text-xs text-muted-foreground">De la</div>
+          <input type="datetime-local" name="from" defaultValue={sp.from ?? ""} className="h-9 rounded-md border border-input bg-background px-2" />
+        </label>
+        <label className="space-y-1">
+          <div className="text-xs text-muted-foreground">Până la</div>
+          <input type="datetime-local" name="to" defaultValue={sp.to ?? ""} className="h-9 rounded-md border border-input bg-background px-2" />
+        </label>
+        <button className="h-9 rounded-md bg-primary px-4 text-primary-foreground">Caută</button>
+        {custom && <Link href={status ? `/detections?status=${status}` : "/detections"} className="h-9 px-2 leading-9 text-blue-400 hover:underline">resetează</Link>}
+      </form>
 
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
         <Link href={hrefWith(sp, { status: undefined })}>
