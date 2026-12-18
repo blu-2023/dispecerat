@@ -21,6 +21,7 @@ export async function GET() {
         smtpPass: true,
         smtpFrom: true,
         dailyReportTo: true,
+        talkdownAudio: true,
       },
     });
     if (!org) return NextResponse.json({ error: "Not found" }, { status: 404 });

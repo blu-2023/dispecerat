@@ -50,6 +50,7 @@ except Exception:
 
 from detector import Detector
 from health import HealthMonitor
+from responder import Responder
 
 LOG = logging.getLogger("yolo")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -90,11 +91,27 @@ clients_lock = threading.Lock()
 loop_ref: asyncio.AbstractEventLoop = None  # set by main()
 event_queue: "asyncio.Queue[dict]" = None
 detector: "Detector" = None
+responder: "Responder" = None
 model = None
 
 
+def detection_cameras(cams: list[dict]) -> list[dict]:
+    """Cameras the detector reads: those with YOLO on, plus PTZ cameras linked
+    for tracking (read only to follow a target, never to raise alerts)."""
+    ptz_ids = {((c.get("alertActions") or {}).get("ptz") or {}).get("cameraId") for c in cams}
+    out = []
+    for c in cams:
+        if not c.get("rtspUrl"):
+            continue
+        if c.get("yoloEnabled"):
+            out.append(c)
+        elif c["id"] in ptz_ids:
+            out.append({**c, "trackOnly": True})
+    return out
+
+
 def load_cameras():
-    """Fetch camera list from the web app (token-protected endpoint).
+    """Fetch the full camera list from the web app (token-protected endpoint).
 
     Returns None when the web app can't be reached, so running cameras are
     kept instead of all being stopped.
@@ -102,7 +119,7 @@ def load_cameras():
     try:
         r = requests.get(f"{WEB}/api/cameras/public", headers={"x-yolo-token": TOKEN}, timeout=5)
         if r.ok:
-            return [c for c in r.json() if c.get("yoloEnabled") and c.get("rtspUrl")]
+            return r.json()
         LOG.warning("cameras endpoint returned %s", r.status_code)
     except Exception as e:
         LOG.warning("cannot fetch cameras: %s", e)
@@ -152,7 +169,7 @@ async def ws_handler(ws):
 async def broadcaster():
     while True:
         ev = await event_queue.get()
-        if ev.get("type") == "health":
+        if ev.get("type") in ("health", "action"):
             msg = json.dumps(ev)
             with clients_lock:
                 targets = list(clients)
@@ -168,6 +185,11 @@ async def broadcaster():
         detection_id = await asyncio.to_thread(post_audit, ev)
         if detection_id:
             ev = {**ev, "detectionId": detection_id}
+        # PTZ to the target / talk-down, as set on the camera (own threads).
+        try:
+            responder.on_alert(ev)
+        except Exception as e:  # noqa: BLE001
+            LOG.warning("alert actions: %s", e)
         with clients_lock:
             targets = list(clients)
         msg = json.dumps(ev)
@@ -183,8 +205,60 @@ async def reload_loop():
     while True:
         cams = await asyncio.to_thread(load_cameras)
         if cams is not None:
-            detector.set_cameras(cams)
+            responder.set_cameras(cams)
+            detector.set_cameras(detection_cameras(cams))
         await asyncio.sleep(60)
+
+
+def fetch_audio(name: str) -> bytes | None:
+    """The talk-down message uploaded in Setări."""
+    try:
+        r = requests.get(f"{WEB}/api/audio/{name}", headers={"x-yolo-token": TOKEN}, timeout=10)
+        if r.ok:
+            return r.content
+        LOG.warning("talk-down audio %s: HTTP %s", name, r.status_code)
+    except Exception as e:  # noqa: BLE001
+        LOG.warning("talk-down audio %s: %s", name, e)
+    return None
+
+
+ACTIONS_HOST = os.environ.get("YOLO_ACTIONS_HOST", "127.0.0.1")
+ACTIONS_PORT = int(os.environ.get("YOLO_ACTIONS_PORT", "4003"))
+
+
+def start_actions_server():
+    """Dispatcher's buttons (talk-down, PTZ), forwarded by the web app:
+    POST /action {"cameraId": "...", "action": "talkdown" | "ptz" | "ptz_stop"}."""
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            if self.headers.get("x-yolo-token") != TOKEN:
+                return self._reply(401, {"ok": False, "message": "unauthorized"})
+            if self.path != "/action":
+                return self._reply(404, {"ok": False, "message": "not found"})
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("content-length") or 0)) or b"{}")
+                ok, message = responder.command(str(body.get("cameraId") or ""), str(body.get("action") or ""))
+            except Exception as e:  # noqa: BLE001
+                return self._reply(400, {"ok": False, "message": str(e)[:200]})
+            self._reply(200 if ok else 409, {"ok": ok, "message": message})
+
+        def _reply(self, code, obj):
+            data = json.dumps(obj).encode()
+            self.send_response(code)
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *a):
+            pass
+
+    srv = ThreadingHTTPServer((ACTIONS_HOST, ACTIONS_PORT), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True, name="actions-http").start()
+    LOG.info("actions server on %s:%d", ACTIONS_HOST, ACTIONS_PORT)
+    return srv
 
 
 HEALTH_CHECK_EVERY = float(os.environ.get("HEALTH_CHECK_SECONDS", "5"))
@@ -250,7 +324,7 @@ async def daily_report_loop():
 
 
 async def main():
-    global loop_ref, event_queue, model, detector
+    global loop_ref, event_queue, model, detector, responder
     loop_ref = asyncio.get_running_loop()
     event_queue = asyncio.Queue()
 
@@ -262,6 +336,8 @@ async def main():
 
     detector = Detector(model, DEVICE, push_factory(), save_snapshot, clips_dir=str(CLIPS_DIR))
     detector.start()
+    responder = Responder(detector, fetch_audio=fetch_audio, notify=push_factory())
+    start_actions_server()
 
     asyncio.create_task(broadcaster())
     asyncio.create_task(reload_loop())

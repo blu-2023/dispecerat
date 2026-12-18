@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import SettingsForm from "@/components/settings/SettingsForm";
+import TalkdownAudio from "@/components/settings/TalkdownAudio";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,6 +24,7 @@ interface OrgData {
   smtpPass: string;
   smtpFrom: string;
   dailyReportTo: string;
+  talkdownAudio: string | null;
   plan: string;
 }
 
@@ -81,6 +83,7 @@ export default function SettingsPage() {
       )}
 
       {org && isAdmin && <SettingsForm org={org} />}
+      {org && isAdmin && <TalkdownAudio initial={org.talkdownAudio} />}
       {org && !isAdmin && (
         <Card>
           <CardHeader><CardTitle className="text-base">Organizație</CardTitle></CardHeader>

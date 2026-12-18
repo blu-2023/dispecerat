@@ -3,6 +3,8 @@ import { getOrgId } from "@/lib/session";
 import { notFound } from "next/navigation";
 import CameraForm from "../camera-form";
 import DetectionRules from "./detection-rules";
+import AlertActionsEditor from "./alert-actions";
+import { guessVendor, isVendor, type AlertActions } from "@/lib/alert-actions";
 import { parseStored, type ArmRange, type DetectionZone } from "@/lib/detection-rules";
 
 export const dynamic = "force-dynamic";
@@ -22,6 +24,11 @@ export default async function CameraEditPage({ params }: { params: Promise<{ id:
     orderBy: { createdAt: "desc" },
     select: { snapshotPath: true },
   });
+  const orgCameras = await prisma.camera.findMany({
+    where: { organizationId: orgId },
+    select: { id: true, name: true },
+    orderBy: { name: "asc" },
+  });
   const snapName = lastSnapshot?.snapshotPath?.split(/[/\\]/).pop();
   return (
     <div className="space-y-6 max-w-4xl">
@@ -40,6 +47,17 @@ export default async function CameraEditPage({ params }: { params: Promise<{ id:
         initialSchedule={parseStored<ArmRange[]>(camera.armSchedule) ?? []}
         snapshotUrl={snapName ? `/api/snapshots/${encodeURIComponent(snapName)}` : null}
         proxyBase={process.env.NEXT_PUBLIC_STREAM_PROXY || ""}
+      />
+      <AlertActionsEditor
+        cameraId={camera.id}
+        cameras={orgCameras}
+        initial={parseStored<AlertActions>(camera.alertActions)}
+        device={{
+          vendor: isVendor(camera.vendor) ? camera.vendor : null,
+          httpPort: camera.httpPort,
+          ptzChannel: camera.ptzChannel,
+        }}
+        guessedVendor={guessVendor(camera.rtspUrl)}
       />
     </div>
   );

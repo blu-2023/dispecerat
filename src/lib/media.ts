@@ -15,6 +15,11 @@ export const MAPS_DIR = process.env.MAPS_DIR
   ? path.resolve(process.env.MAPS_DIR)
   : path.resolve(process.cwd(), "data", "maps");
 
+// Talk-down messages uploaded in Setări.
+export const AUDIO_DIR = process.env.AUDIO_DIR
+  ? path.resolve(process.env.AUDIO_DIR)
+  : path.resolve(process.cwd(), "data", "audio");
+
 /** File name of a path stored by the worker (Windows or POSIX separators). */
 export function baseName(p?: string | null): string | null {
   const name = p?.split(/[/\\]/).pop();
