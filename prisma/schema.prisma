@@ -132,6 +132,11 @@ model Site {
   // GPS position of the site (crew map, distance / ETA of the crews).
   lat                Float?
   lng                Float?
+  // Alarm panel state from its open / close reports (Contact ID 401–409):
+  // ARMED | DISARMED | null (unknown). armUser = user number from the panel.
+  armState           String?
+  armChangedAt       DateTime?
+  armUser            String?
   active             Boolean  @default(true)
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
@@ -147,6 +152,8 @@ model Site {
   procedures        Procedure[]
   emergencyContacts EmergencyContact[]
   dispatches        Dispatch[]
+  alarmLinks        AlarmLink[]
+  accessEvents      AccessEvent[]
 }
 
 model Camera {
@@ -183,6 +190,9 @@ model Camera {
   //   [{ "days": [1,2,3,4,5], "start": "18:00", "end": "07:00" }]  (1 = Monday)
   // A range past midnight belongs to the day it starts. Null/empty = always armed.
   armSchedule    String?
+  // AI alerts only while the site's alarm panel is armed (staff on site
+  // disarm it); unknown panel state = armed. Combined with armSchedule.
+  followPanel    Boolean  @default(false)
   // Loitering / line crossing / abandoned objects, JSON (see yolo-worker/tracking.py):
   //   { "intrusion": true, "loiter": { "seconds": 30 } | null,
   //     "lines": [{ "name", "a": [x, y], "b": [x, y], "direction": "both|forward|backward" }],
@@ -730,4 +740,39 @@ model Dispatch {
 
   @@index([organizationId, createdAt])
   @@index([crewId, closedAt])
+}
+
+// Alarm panel zone or access-control door linked to a camera: an alarm on it
+// raises an alert on that camera (pop-up on the wall, procedure, clip, PTZ).
+model AlarmLink {
+  id             String   @id @default(cuid())
+  organizationId String
+  siteId         String
+  source         String   // seka | access
+  zone           String   // panel zone number ("003" → "3") or door id
+  name           String   // "Gard est", "Ușă camera tehnică"
+  cameraId       String?
+  createdAt      DateTime @default(now())
+
+  site Site @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@unique([siteId, source, zone])
+}
+
+// Access control events (door forced / held open / denied / granted…).
+model AccessEvent {
+  id             String   @id @default(cuid())
+  organizationId String
+  siteId         String
+  door           String
+  event          String   // forced | held_open | denied | granted | tamper | other
+  person         String?
+  raw            String?
+  alarm          Boolean  @default(false)
+  detectionId    String?
+  createdAt      DateTime @default(now())
+
+  site Site @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@index([siteId, createdAt])
 }

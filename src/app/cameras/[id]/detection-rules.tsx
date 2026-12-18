@@ -33,17 +33,19 @@ function lineArrows(a: Point, b: Point, direction: LineDirection) {
  * Background: the live stream (stream proxy), or the latest snapshot.
  */
 export default function DetectionRules({
-  cameraId, initialZones, initialSchedule, initialAdvanced, snapshotUrl, proxyBase,
+  cameraId, initialZones, initialSchedule, initialAdvanced, snapshotUrl, proxyBase, initialFollowPanel = false,
 }: {
   cameraId: string;
   initialZones: DetectionZone[];
   initialSchedule: ArmRange[];
+  initialFollowPanel?: boolean;
   initialAdvanced: AdvancedRules | null;
   snapshotUrl: string | null;
   proxyBase: string;
 }) {
   const [zones, setZones] = useState<DetectionZone[]>(initialZones);
   const [schedule, setSchedule] = useState<ArmRange[]>(initialSchedule);
+  const [followPanel, setFollowPanel] = useState(initialFollowPanel);
   const [drawing, setDrawing] = useState<Point[] | null>(null);
   const [adv, setAdv] = useState<AdvancedRules>(initialAdvanced ?? DEFAULT_ADVANCED);
   const [drawingLine, setDrawingLine] = useState<Point[] | null>(null);
@@ -99,7 +101,7 @@ export default function DetectionRules({
       const r = await fetch(`/api/cameras/${cameraId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ detectionZones: zones, armSchedule: schedule, advancedRules: adv }),
+        body: JSON.stringify({ detectionZones: zones, armSchedule: schedule, advancedRules: adv, followPanel }),
       });
       if (!r.ok) throw new Error((await r.json().catch(() => null))?.error || `eroare ${r.status}`);
       setDirty(false);
@@ -291,6 +293,10 @@ export default function DetectionRules({
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="font-medium text-sm">Program de armare {schedule.length === 0 && <span className="text-muted-foreground font-normal">(armat mereu)</span>}</div>
+            <label className="flex items-center gap-1.5 text-xs w-full order-last">
+              <input type="checkbox" checked={followPanel} onChange={(e) => { setFollowPanel(e.target.checked); setDirty(true); }} />
+              Urmează centrala de alarmă: alerte AI doar când obiectivul e armat (personalul dezarmează când e pe obiectiv)
+            </label>
             <div className="flex gap-2">
               <Button type="button" variant="outline" size="sm"
                 onClick={() => updateSchedule([...schedule, { days: [1, 2, 3, 4, 5, 6, 7], start: "18:00", end: "07:00" }])}>

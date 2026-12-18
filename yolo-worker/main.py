@@ -365,19 +365,43 @@ ACTIONS_HOST = os.environ.get("YOLO_ACTIONS_HOST", "0.0.0.0" if os.environ.get("
 ACTIONS_PORT = int(os.environ.get("YOLO_ACTIONS_PORT", "4003"))
 
 
+EXTERNAL_LABELS = {"alarm", "access"}
+
+
+def external_alert(body: dict) -> dict:
+    cam_id = str(body.get("cameraId") or "")
+    label = str(body.get("label") or "")
+    if not cam_id or label not in EXTERNAL_LABELS:
+        raise ValueError("cameraId and label (alarm | access) required")
+    snap, clip = detector.capture(cam_id) if detector is not None else (None, None)
+    ev = {"cameraId": cam_id, "label": label, "detail": str(body.get("detail") or "")[:200],
+          "confidence": 1.0, "ts": datetime.now(timezone.utc).isoformat(),
+          "snapshotPath": snap, "clipPath": clip,
+          "verification": {"verified": True, "category": label}}
+    LOG.info("EXTERNAL %s %s: %s", cam_id, label, ev["detail"])
+    loop_ref.call_soon_threadsafe(event_queue.put_nowait, ev)
+    return {"ok": True, "message": "alert sent", "snapshot": bool(snap), "clip": bool(clip)}
+
+
 def start_actions_server():
     """Dispatcher's buttons (talk-down, PTZ), forwarded by the web app:
-    POST /action {"cameraId": "...", "action": "talkdown" | "ptz" | "ptz_stop"}."""
+    POST /action {"cameraId": "...", "action": "talkdown" | "ptz" | "ptz_stop"}.
+    Alarms from the alarm panel / access control, linked to a camera:
+    POST /alert {"cameraId": "...", "label": "alarm" | "access", "detail": "..."}
+    → same path as an AI alert (saved, consoles, phones, PTZ / talk-down),
+    with a snapshot and a 30 s clip if this worker reads the camera."""
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
             if self.headers.get("x-yolo-token") != TOKEN:
                 return self._reply(401, {"ok": False, "message": "unauthorized"})
-            if self.path != "/action":
+            if self.path not in ("/action", "/alert"):
                 return self._reply(404, {"ok": False, "message": "not found"})
             try:
                 body = json.loads(self.rfile.read(int(self.headers.get("content-length") or 0)) or b"{}")
+                if self.path == "/alert":
+                    return self._reply(200, external_alert(body))
                 ok, message = responder.command(str(body.get("cameraId") or ""), str(body.get("action") or ""))
             except Exception as e:  # noqa: BLE001
                 return self._reply(400, {"ok": False, "message": str(e)[:200]})

@@ -28,6 +28,7 @@ export async function GET(request: NextRequest) {
       organizationId: true,
       detectionZones: true,
       armSchedule: true,
+      followPanel: true,
       advancedRules: true,
       vendor: true,
       httpPort: true,
@@ -36,7 +37,7 @@ export async function GET(request: NextRequest) {
       anprMode: true,
       anprAlert: true,
       organization: { select: { talkdownAudio: true } },
-      site: { select: { code: true, name: true } },
+      site: { select: { code: true, name: true, armState: true } },
     },
     orderBy: [{ monitor: "asc" }, { position: "asc" }],
   });
@@ -49,5 +50,6 @@ export async function GET(request: NextRequest) {
     alertActions: parseStored(c.alertActions),
     talkdownAudio: organization.talkdownAudio,
     siteName: `${site.code} · ${site.name}`,
+    siteArmState: site.armState,
   })));
 }

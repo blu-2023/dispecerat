@@ -33,6 +33,7 @@ TITLES = {
     "person": "🚶 Persoană detectată", "vehicle": "🚗 Vehicul detectat", "car": "🚗 Vehicul detectat",
     "truck": "🚚 Vehicul detectat", "motion": "〰 Mișcare detectată", "plate": "🔢 Număr auto",
     "loitering": "⏱ Staționare suspectă", "line_crossing": "➖ Trecere linie", "abandoned": "🎒 Obiect abandonat",
+    "alarm": "🚨 Alarmă centrală", "access": "🚪 Control acces",
 }
 DECISIONS = {"C": ("CONFIRMED", "✅ Confirmat"), "F": ("FALSE_ALARM", "❌ Alarmă falsă"),
              "E": ("ESCALATED", "🚨 Escaladat")}

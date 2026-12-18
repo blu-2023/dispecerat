@@ -348,6 +348,22 @@ Pagina **Echipaje** (`/crews`): harta cu obiectivele (cu coordonate GPS) și ech
 
 După merge: `npm install` (Leaflet) și `npx prisma db push` (modele Crew, Dispatch; Site.lat/lng).
 
+## Centrală de alarmă și control acces
+
+Alarmele de la centrale (SEKA / Contact ID) și de la controlul accesului aduc camera în față, ca o alertă AI.
+
+- Pe pagina obiectivului, secțiunea „Centrală de alarmă și control acces”: zonele centralei și ușile legate de camere. Zona se scrie fără zerouri (`003` = `3`). O alarmă fără legătură deschide prima cameră a obiectivului.
+- La o alarmă (eveniment nou, nu armare / test / bypass), serverul web cere worker-ului AI `POST /alert`. Worker-ul face poză și clip de 30 s (cu secundele dinainte), salvează alerta, o trimite pe pereți, pe telefon (Telegram) și pornește PTZ / avertizarea camerei. Dacă worker-ul nu răspunde, alerta se salvează direct, fără poză și clip. Sesizarea SEKA se creează ca înainte.
+- Raportările de armare / dezarmare (Contact ID 400–409, 441) țin starea obiectivului: ARMAT / DEZARMAT, cu ora și utilizatorul.
+- Pe cameră (Reguli de detecție): „Urmează centrala de alarmă”. Alertele AI vin doar când obiectivul e armat, adică nu când personalul e pe stație. Worker-ul preia starea la reîncărcarea camerelor (cel mult 60 s).
+- Control acces: `POST /api/integrations/access`, antet `x-access-token` (`ACCESS_INGEST_TOKEN`, altfel tokenul worker-ului).
+  - Corp: `{ "site": "<cod obiectiv>", "door": "1", "event": "forced", "person": "Card 4411" }`.
+  - Evenimente cu alarmă: `forced`, `held_open`, `tamper`, `duress`, plus `denied` de 3 ori în 2 minute la aceeași ușă.
+  - Fără alarmă (doar istoric): `granted`, `other`.
+- Tipurile noi de alertă „Alarmă centrală” și „Control acces” au procedură standard și apar în Indicatori.
+
+După merge: `npx prisma db push` (AlarmLink, AccessEvent; Site.armState…; Camera.followPanel). Repornește worker-ul AI (endpoint nou `/alert`).
+
 ## Tokens & securitate
 
 `.env` are:

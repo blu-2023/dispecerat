@@ -30,6 +30,7 @@ const LABEL_RO: Record<string, string> = {
   person: "persoană", vehicle: "vehicul", car: "mașină", truck: "camion", bus: "autobuz",
   motorcycle: "motocicletă", bicycle: "bicicletă", motion: "mișcare", plate: "număr auto",
   loitering: "staționare suspectă", line_crossing: "trecere linie", abandoned: "obiect abandonat",
+  alarm: "alarmă centrală", access: "control acces",
 };
 
 /** "persoană", "număr auto · B123ABC: listă neagră" … for lists and reports. */
