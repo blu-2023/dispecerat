@@ -245,6 +245,17 @@ class Detector(threading.Thread):
                 LOG.info("started camera %s (%s) alarm=%s zones=%d schedule=%d",
                          cid, cam.get("name", ""), alarm_type, len(st.zones), len(st.schedule))
 
+    def health_samples(self) -> list[dict]:
+        """Per camera: last packet time and latest frame, for the health monitor."""
+        with self._lock:
+            states = list(self.states.values())
+        out = []
+        for st in states:
+            f = st.reader.latest()
+            out.append({"cameraId": st.id, "lastPacketAt": getattr(st.reader, "last_packet_at", 0.0),
+                        "image": f.image if f is not None else None})
+        return out
+
     def stop(self) -> None:
         self._stop.set()
         with self._lock:

@@ -167,6 +167,24 @@ După actualizare: `npx prisma db push`.
 - Toast-ul de alertă din consolă are link „hartă” când obiectivul are plan.
 - Planurile se salvează în `data/maps/` (`MAPS_DIR`).
 
+## Starea sistemului
+
+Pagina **Stare sistem** (`/system`, în meniu) arată, actualizat la 20 s:
+
+- **Server AI**: activ dacă a raportat în ultimele 90 s.
+- **Camere**: OK / fără video / acoperită sau mutată, cu istoric.
+  Workerul YOLO verifică fiecare cameră pe substream:
+  - *fără video*: niciun pachet de la cameră de 20 s (`HEALTH_OFFLINE_S`);
+  - *acoperită / mutată?*: imagine uniformă sau neagră timp de 30 s (`HEALTH_TAMPER_S`);
+  - la pornire există o perioadă de grație de 30 s.
+- **PC-uri de dispecerat**: aplicația desktop trimite la 30 s un semnal
+  (`POST /api/integrations/pc-heartbeat`, token `YOLO_INGEST_TOKEN`) cu numele PC-ului,
+  versiunea, numărul de monitoare, ferestrele wall deschise și fluxurile din proxy-ul local.
+  Un PC fără semnal de 90 s apare *oprit*.
+
+La fiecare schimbare dispecerul primește o notificare (portocaliu = problemă, verde = revenire),
+iar camera căzută apare gri pe hartă.
+
 ## Tokens & securitate
 
 `.env` are:
@@ -180,6 +198,8 @@ Folosit de:
 - proxy → `GET /api/cameras/public` (mapare cameraId → RTSP)
 
 ## Endpoint-uri noi
+
+- `POST /api/integrations/health` (worker → server, token) și `POST /api/integrations/pc-heartbeat` (PC → server, token).
 
 | Metodă | Path | Auth | Scop |
 |---|---|---|---|

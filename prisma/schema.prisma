@@ -170,6 +170,8 @@ model Camera {
   nvr          Nvr?             @relation(fields: [nvrId], references: [id], onDelete: SetNull)
   detections   CameraDetection[]
   tickets      Ticket[]
+  health       CameraHealth?
+  healthEvents CameraHealthEvent[]
 }
 
 // NVR / DVR — physical Network Video Recorder at a site.
@@ -469,4 +471,47 @@ model TicketComment {
   user      User     @relation(fields: [userId], references: [id])
 
   @@index([ticketId, createdAt])
+}
+
+// Current video health of a camera, reported by the YOLO worker.
+model CameraHealth {
+  cameraId     String    @id
+  status       String    // online | offline | tamper
+  reason       String    // online | offline | tamper_uniform | tamper_dark
+  message      String?
+  since        DateTime
+  lastPacketAt DateTime?
+  updatedAt    DateTime  @updatedAt
+
+  camera Camera @relation(fields: [cameraId], references: [id], onDelete: Cascade)
+}
+
+// History of camera health changes (went offline, covered, back online).
+model CameraHealthEvent {
+  id        String   @id @default(cuid())
+  cameraId  String
+  status    String
+  reason    String
+  message   String?
+  createdAt DateTime @default(now())
+
+  camera Camera @relation(fields: [cameraId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+  @@index([cameraId, createdAt])
+}
+
+// Dispatcher PCs (desktop app heartbeat every 30 s) and server services
+// (kind = "pc" | "worker").
+model SystemNode {
+  id        String   @id @default(cuid())
+  kind      String   @default("pc")
+  name      String
+  version   String?
+  ip        String?
+  info      String?  // JSON: displays, open walls, local proxy streams, ...
+  lastSeen  DateTime
+  createdAt DateTime @default(now())
+
+  @@unique([kind, name])
 }

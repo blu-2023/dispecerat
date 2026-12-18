@@ -24,6 +24,7 @@ export default function SiteMap({ siteId, mapUrl: initialMap, cameras: initialCa
   const [dirty, setDirty] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [alerts, setAlerts] = useState<Record<string, LiveAlert>>({});
+  const [down, setDown] = useState<Record<string, string>>({}); // cameraId -> health message
   const [selected, setSelected] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const boxRef = useRef<HTMLDivElement | null>(null);
@@ -41,6 +42,15 @@ export default function SiteMap({ siteId, mapUrl: initialMap, cameras: initialCa
       ws.onmessage = (ev) => {
         try {
           const d = JSON.parse(ev.data);
+          if (d?.type === "health" && camIds.current.has(d.healthCameraId)) {
+            setDown(prev => {
+              const next = { ...prev };
+              if (d.status === "online") delete next[d.healthCameraId];
+              else next[d.healthCameraId] = d.message || d.status;
+              return next;
+            });
+            return;
+          }
           if (!d?.cameraId || !camIds.current.has(d.cameraId)) return;
           setAlerts(prev => ({ ...prev, [d.cameraId]: { label: d.label || "alertă", at: Date.now(), detectionId: d.detectionId } }));
         } catch {}
@@ -133,7 +143,7 @@ export default function SiteMap({ siteId, mapUrl: initialMap, cameras: initialCa
                 className="absolute -translate-x-1/2 -translate-y-1/2"
                 style={{ left: `${c.mapX! * 100}%`, top: `${c.mapY! * 100}%` }}
               >
-                <span className={`block h-5 w-5 rounded-full border-2 border-white shadow ${hot ? "bg-red-600 map-blink" : "bg-blue-600"}`} />
+                <span className={`block h-5 w-5 rounded-full border-2 border-white shadow ${hot ? "bg-red-600 map-blink" : down[c.id] ? "bg-neutral-500" : "bg-blue-600"}`} title={down[c.id]} />
                 <span className={`absolute left-1/2 top-6 -translate-x-1/2 whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] text-white ${hot ? "bg-red-700" : "bg-black/70"}`}>
                   {c.name}{hot ? ` · ${alerts[c.id].label}` : ""}
                 </span>

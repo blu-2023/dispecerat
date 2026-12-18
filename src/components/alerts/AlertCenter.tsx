@@ -49,6 +49,9 @@ function alertTitle(label?: string) {
   return "Persoană detectată";
 }
 
+type HealthEvent = { type: "health"; healthCameraId: string; status: string; message?: string };
+type HealthToast = { cameraName: string; siteName?: string; status: string; message?: string; at: number };
+
 type CameraInfo = { id: string; name: string; site?: { id: string; name: string; code: string; mapImage?: string | null } };
 
 const HISTORY_LIMIT = 20;
@@ -70,6 +73,8 @@ export default function AlertCenter() {
   const [unread, setUnread] = useState(0);
   const [open, setOpen] = useState(false);
   const [toast, setToast] = useState<Alert | null>(null);
+  const [healthToast, setHealthToast] = useState<HealthToast | null>(null);
+  const healthTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [muted, setMuted] = useState(false);
   const [connected, setConnected] = useState(false);
   const [camMap, setCamMap] = useState<Record<string, CameraInfo>>({});
@@ -116,11 +121,30 @@ export default function AlertCenter() {
       ws.onerror = () => { try { ws?.close(); } catch {} };
       ws.onmessage = (ev) => {
         try {
-          const data = JSON.parse(ev.data) as DetectionEvent;
-          if (!data?.cameraId) return;
-          handle(data);
+          const data = JSON.parse(ev.data) as DetectionEvent | HealthEvent;
+          if ((data as HealthEvent)?.type === "health") { handleHealth(data as HealthEvent); return; }
+          if (!(data as DetectionEvent)?.cameraId) return;
+          handle(data as DetectionEvent);
         } catch {}
       };
+    }
+
+    // Camera offline / covered (and back): its own toast, no decision needed.
+    function handleHealth(ev: HealthEvent) {
+      const cam = camMap[ev.healthCameraId];
+      setHealthToast({
+        cameraName: cam?.name || ev.healthCameraId,
+        siteName: cam?.site ? `${cam.site.code} · ${cam.site.name}` : undefined,
+        status: ev.status,
+        message: ev.message,
+        at: Date.now(),
+      });
+      if (healthTimerRef.current) clearTimeout(healthTimerRef.current);
+      // problems stay until closed; "back online" fades out
+      if (ev.status === "online") healthTimerRef.current = setTimeout(() => setHealthToast(null), 6000);
+      if (ev.status !== "online" && !muted) {
+        try { const a = audioRef.current; if (a) { a.currentTime = 0; a.play().catch(() => {}); } } catch {}
+      }
     }
 
     function handle(ev: DetectionEvent) {
@@ -235,6 +259,24 @@ export default function AlertCenter() {
               )}
             </div>
           )}
+        </div>
+      )}
+
+      {healthToast && (
+        <div className={`fixed ${toast ? "top-48" : "top-4"} right-4 z-[100] w-80 max-w-[90vw] shadow-2xl rounded-lg border-2 p-3 ${
+          healthToast.status === "online" ? "border-green-600 bg-green-950/95" : "border-amber-500 bg-amber-950/95"}`}>
+          <div className="flex items-center justify-between gap-2">
+            <div className={`text-xs uppercase tracking-wide font-bold ${healthToast.status === "online" ? "text-green-300" : "text-amber-300"}`}>
+              {healthToast.status === "online" ? "Cameră revenită" : healthToast.status === "offline" ? "Cameră fără video" : "Cameră acoperită / mutată?"}
+            </div>
+            <button onClick={() => setHealthToast(null)} className="text-neutral-300 hover:text-white"><X className="w-4 h-4" /></button>
+          </div>
+          <div className="font-semibold text-white truncate">{healthToast.cameraName}</div>
+          {healthToast.siteName && <div className="text-xs text-neutral-300 truncate">{healthToast.siteName}</div>}
+          <div className="text-[11px] text-neutral-300 mt-0.5">
+            {healthToast.message} · {new Date(healthToast.at).toLocaleTimeString("ro-RO")} ·{" "}
+            <Link href="/system" className="underline">stare sistem</Link>
+          </div>
         </div>
       )}
 
