@@ -27,10 +27,12 @@ import {
   ListChecks,
   BarChart3,
   Car,
+  LayoutGrid,
 } from "lucide-react";
 
 const navigation = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+  { name: "Obiective live", href: "/overview", icon: LayoutGrid },
   { name: "Pereți video", href: "/walls", icon: MonitorPlay },
   { name: "Camere", href: "/cameras", icon: Video },
   { name: "Evenimente AI", href: "/detections", icon: ScanEye },
