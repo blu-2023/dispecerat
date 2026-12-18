@@ -48,6 +48,9 @@ const VEHICLE_LABELS = new Set(["vehicle", "car", "truck", "bus", "motorcycle", 
 function alertTitle(label?: string) {
   if (label === "motion") return "Mișcare detectată";
   if (label === "plate") return "Număr auto";
+  if (label === "loitering") return "Staționare suspectă";
+  if (label === "line_crossing") return "Trecere linie";
+  if (label === "abandoned") return "Obiect abandonat";
   if (label && VEHICLE_LABELS.has(label)) return "Vehicul detectat";
   return "Persoană detectată";
 }

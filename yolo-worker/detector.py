@@ -34,6 +34,7 @@ import cv2
 import numpy as np
 
 from rules import box_in_zones, is_armed, parse_schedule, parse_zones
+from tracking import BAG_IDS, Rules, Tracker, evaluate, parse_advanced, parse_named_zones
 from streams import CameraReader, Frame
 
 LOG = logging.getLogger("yolo.detector")
@@ -63,6 +64,10 @@ PERSON_IDS = {0}
 VEHICLE_IDS = {1, 2, 3, 5, 7}
 ANIMAL_IDS = {14, 15, 16, 17, 18, 19, 20, 21, 22, 23}
 ALL_CLASSES = sorted(LABELS)
+# Bags are only used by the "abandoned object" rule.
+PREDICT_CLASSES = sorted(set(LABELS) | BAG_IDS)
+RULES_EVERY = float(os.environ.get("YOLO_RULES_SAMPLE_SECONDS", "0.5"))
+RULE_LABEL = {"loitering": "stationare", "line_crossing": "linie", "abandoned": "abandonat"}
 
 
 def detect_classes(alarm_type: str) -> set[int]:
@@ -179,6 +184,9 @@ class CameraState:
     motion_mask: np.ndarray | None = None  # 90x160, True inside the zones
     armed: bool = True
     track: "Track | None" = None
+    adv: Rules = field(default_factory=Rules)
+    named_zones: list = field(default_factory=list)
+    tracker: Tracker = field(default_factory=Tracker)
     # A PTZ that moves sees motion everywhere: no detection until then.
     quiet_until: float = 0.0
 
@@ -192,6 +200,9 @@ class CameraState:
         self.schedule = parse_schedule(cam.get("armSchedule"))
         self.motion_mask = zone_mask(self.zones)
         self.last_gray = None
+        self.adv = parse_advanced(cam.get("advancedRules"))
+        self.named_zones = parse_named_zones(cam.get("detectionZones"))
+        self.tracker = Tracker()
 
 
 def zone_mask(zones: list, size: tuple[int, int] = (160, 90)) -> np.ndarray | None:
@@ -281,8 +292,8 @@ class Detector(threading.Thread):
                 st = self.states.get(cid)
                 if st is not None:
                     # Zones / schedule edits apply without reconnecting.
-                    if (cam.get("detectionZones"), cam.get("armSchedule")) != \
-                            (st.cam.get("detectionZones"), st.cam.get("armSchedule")):
+                    if (cam.get("detectionZones"), cam.get("armSchedule"), cam.get("advancedRules")) != \
+                            (st.cam.get("detectionZones"), st.cam.get("armSchedule"), st.cam.get("advancedRules")):
                         st.apply_rules(cam)
                         LOG.info("updated rules for %s: %d zone(s), %d schedule range(s)",
                                  cid, len(st.zones), len(st.schedule))
@@ -360,7 +371,7 @@ class Detector(threading.Thread):
                     st.verify.next_sample = now + VERIFY_DURATION / max(1, VERIFY_FRAMES)
                     jobs.append((st, frame, "verify"))
                 continue
-            if now - st.last_sample < SAMPLE_EVERY:
+            if now - st.last_sample < (RULES_EVERY if st.adv.active else SAMPLE_EVERY):
                 continue
             st.last_seq = frame.seq
             st.last_sample = now
@@ -375,12 +386,21 @@ class Detector(threading.Thread):
             gray = small_gray(frame.image)
             moved = motion_changed(gray, st.last_gray, st.motion_mask)
             st.last_gray = gray
-            if st.alarm_type == "motion":
+            if st.alarm_type == "motion" and st.adv.intrusion:
                 if moved and now - st.last_emit > COOLDOWN:
                     st.last_emit = now
                     LOG.info("MOTION %s", st.id)
                     self.push({"cameraId": st.id, "label": "motion", "confidence": 1.0, "ts": now_iso(),
                                "snapshotPath": self.save_snapshot(st.id, frame.image)})
+                if not st.adv.active:
+                    continue
+            if st.adv.active and self.model is not None:
+                # Loitering / lines / abandoned objects follow objects over
+                # time: every RULES_EVERY while something moves or is tracked.
+                if moved or st.tracker.tracks:
+                    st.reader.decode_all_frames_for(3.0)
+                    jobs.append((st, frame, "rules+detect" if moved and st.adv.intrusion
+                                 and st.alarm_type != "motion" else "rules"))
                 continue
             if moved and self.model is not None:
                 jobs.append((st, frame, "detect"))
@@ -397,9 +417,38 @@ class Detector(threading.Thread):
                     self._track_sample(st, boxes, now)
                 elif kind == "verify":
                     self._verify_sample(st, frame, boxes)
+                    if st.adv.active:
+                        self._rules_sample(st, frame, boxes, now)
+                elif kind.startswith("rules"):
+                    self._rules_sample(st, frame, boxes, now)
+                    if kind == "rules+detect":
+                        verifying += self._detect(st, frame, boxes, now, verifying)
                 else:
                     verifying += self._detect(st, frame, boxes, now, verifying)
         return len(jobs)
+
+    # -- loitering / line crossing / abandoned objects --------------------------
+
+    def _rules_sample(self, st: CameraState, frame: Frame, boxes: list[Box], now: float) -> None:
+        tracks = st.tracker.update(boxes, now, CONF)
+        watch = {"person"} if st.alarm_type == "person" else {"vehicle"} if st.alarm_type == "vehicle" \
+            else {"person", "vehicle"}
+        for ev in evaluate(tracks, st.adv, st.named_zones, watch, now):
+            t = ev["track"]
+            box = Box(t.cls, 1.0, 0.0, t.xyxy)
+            img = mark_frame(frame.image, box, RULE_LABEL[ev["kind"]], st.zones)
+            h, w = img.shape[:2]
+            for i, (_name, a, b, _d) in enumerate(st.adv.lines):
+                color = (0, 0, 255) if ev.get("line") == i else (0, 200, 255)
+                cv2.line(img, (round(a[0] * w), round(a[1] * h)), (round(b[0] * w), round(b[1] * h)), color, 2)
+            snap = self.save_snapshot(st.id, img)
+            clip = None
+            if self.clips_dir:
+                clip = st.reader.start_clip(os.path.join(self.clips_dir, f"{st.id}-{int(now)}.mp4"))
+            LOG.info("RULE %s %s: %s", st.id, ev["kind"], ev["detail"])
+            self.push({"cameraId": st.id, "label": ev["kind"], "detail": ev["detail"], "confidence": 1.0,
+                       "ts": now_iso(), "snapshotPath": snap, "clipPath": clip,
+                       "verification": {"verified": True, "category": ev["kind"]}})
 
     # -- PTZ tracking ---------------------------------------------------------
 
@@ -478,7 +527,7 @@ class Detector(threading.Thread):
     def _infer(self, images: list[np.ndarray]) -> list[list[Box]]:
         results = self.model.predict(
             source=images, conf=min(CONF, VERIFY_PREDICT_CONF), device=self.device, verbose=False,
-            classes=ALL_CLASSES, imgsz=IMGSZ, half=str(self.device).startswith("cuda"),
+            classes=PREDICT_CLASSES, imgsz=IMGSZ, half=str(self.device).startswith("cuda"),
         )
         self.inferences += len(images)
         self.batches += 1

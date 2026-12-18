@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getOrgId } from "@/lib/session";
-import { normalizeSchedule, normalizeZones } from "@/lib/detection-rules";
+import { normalizeAdvancedRules, normalizeSchedule, normalizeZones } from "@/lib/detection-rules";
 import { isVendor, normalizeAlertActions } from "@/lib/alert-actions";
 import { ANPR_ALERTS, ANPR_MODES } from "@/lib/plates";
 
@@ -41,6 +41,7 @@ export async function PATCH(
     let zones: string | null | undefined;
     let schedule: string | null | undefined;
     let actions: string | null | undefined;
+    let advanced: string | null | undefined;
     let device: { vendor?: string | null; httpPort?: number | null; ptzChannel?: number | null } = {};
     try {
       if (body.alertActions !== undefined) {
@@ -68,6 +69,10 @@ export async function PATCH(
         const z = normalizeZones(body.detectionZones);
         zones = z ? JSON.stringify(z) : null;
       }
+      if (body.advancedRules !== undefined) {
+        const a = normalizeAdvancedRules(body.advancedRules);
+        advanced = a ? JSON.stringify(a) : null;
+      }
       if (body.armSchedule !== undefined) {
         const r = normalizeSchedule(body.armSchedule);
         schedule = r ? JSON.stringify(r) : null;
@@ -91,6 +96,7 @@ export async function PATCH(
         ...(notes !== undefined && { notes }),
         ...(zones !== undefined && { detectionZones: zones }),
         ...(schedule !== undefined && { armSchedule: schedule }),
+        ...(advanced !== undefined && { advancedRules: advanced }),
         ...(actions !== undefined && { alertActions: actions }),
         ...device,
         ...(body.anprMode !== undefined && { anprMode: body.anprMode }),

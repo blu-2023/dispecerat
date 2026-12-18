@@ -28,6 +28,7 @@ export async function GET(request: NextRequest) {
       organizationId: true,
       detectionZones: true,
       armSchedule: true,
+      advancedRules: true,
       vendor: true,
       httpPort: true,
       ptzChannel: true,
@@ -43,6 +44,7 @@ export async function GET(request: NextRequest) {
     ...c,
     detectionZones: parseStored(c.detectionZones),
     armSchedule: parseStored(c.armSchedule),
+    advancedRules: parseStored(c.advancedRules),
     alertActions: parseStored(c.alertActions),
     talkdownAudio: organization.talkdownAudio,
   })));

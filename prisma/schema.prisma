@@ -164,6 +164,11 @@ model Camera {
   //   [{ "days": [1,2,3,4,5], "start": "18:00", "end": "07:00" }]  (1 = Monday)
   // A range past midnight belongs to the day it starts. Null/empty = always armed.
   armSchedule    String?
+  // Loitering / line crossing / abandoned objects, JSON (see yolo-worker/tracking.py):
+  //   { "intrusion": true, "loiter": { "seconds": 30 } | null,
+  //     "lines": [{ "name", "a": [x, y], "b": [x, y], "direction": "both|forward|backward" }],
+  //     "abandoned": { "seconds": 60 } | null }
+  advancedRules  String?
   // Device control over HTTP (PTZ, speaker). Vendor: hikvision | dahua | axis;
   // null = guessed from the RTSP URL. Login is taken from the RTSP URL.
   vendor         String?

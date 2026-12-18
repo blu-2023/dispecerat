@@ -233,6 +233,21 @@ Env: `ANPR_MIN_CONFIDENCE` (0.8), `ANPR_SAMPLE_SECONDS` (1), `ANPR_REPEAT_SECOND
 `ANPR_LISTEN_PORT` (4004), `ANPR_DETECTOR_MODEL`, `ANPR_OCR_MODEL` (`cct-xs-v2-global-model`;
 pentru plăcuțe europene se poate încerca `european-plates-mobile-vit-v2-model`).
 
+## Reguli fine: staționare, linie cu direcție, obiect abandonat
+
+Pe pagina camerei, în „Zone de detecție”, secțiunea **Ce dă alertă**:
+- **Intruziune**: alerta obișnuită (orice persoană / vehicul în zone). Se poate opri, de ex. pe un
+  gard unde vrei doar linia.
+- **Staționare suspectă**: aceeași persoană (sau vehicul, după tipul alarmei) stă în zonă mai mult
+  de N secunde.
+- **Linii de trecere**: „+ Desenează linie” (două click-uri). Alertă la traversare în ambele sensuri,
+  doar în sensul săgeții sau doar invers.
+- **Obiect abandonat**: rucsac / geantă / valiză nemișcat N secunde fără nicio persoană lângă el.
+
+Cât e mișcare sau sunt obiecte urmărite, serverul analizează camera de 2 ori pe secundă
+(`YOLO_RULES_SAMPLE_SECONDS`, 0.5) și urmărește fiecare obiect; fiecare obiect dă o singură alertă
+per regulă. Alertele au poză (cu linia marcată), clip 30 s, decizie și raport ca orice eveniment.
+
 ## Tokens & securitate
 
 `.env` are:
