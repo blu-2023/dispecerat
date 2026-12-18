@@ -103,11 +103,15 @@ def load_cameras():
     return None
 
 
-def post_audit(ev):
+def post_audit(ev) -> str | None:
+    """Save the event in the web app; returns the detection id, if saved."""
     try:
-        requests.post(f"{WEB}/api/integrations/yolo", json=ev, headers={"x-yolo-token": TOKEN}, timeout=2)
+        r = requests.post(f"{WEB}/api/integrations/yolo", json=ev, headers={"x-yolo-token": TOKEN}, timeout=2)
+        if r.ok:
+            return r.json().get("id")
     except Exception:
         pass
+    return None
 
 
 def save_snapshot(camera_id: str, frame) -> str | None:
@@ -142,6 +146,12 @@ async def ws_handler(ws):
 async def broadcaster():
     while True:
         ev = await event_queue.get()
+        # Save first, so the alert carries detectionId and the dispatcher's
+        # decision (confirmed / false alarm / escalated) lands on the record.
+        # If the web app is down the alert still goes out, without an id.
+        detection_id = await asyncio.to_thread(post_audit, ev)
+        if detection_id:
+            ev = {**ev, "detectionId": detection_id}
         with clients_lock:
             targets = list(clients)
         msg = json.dumps(ev)
@@ -150,7 +160,6 @@ async def broadcaster():
                 await ws.send(msg)
             except Exception:
                 pass
-        await asyncio.to_thread(post_audit, ev)
 
 
 async def reload_loop():

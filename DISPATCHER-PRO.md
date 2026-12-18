@@ -113,6 +113,29 @@ Instalare pe server (GPU NVIDIA): instalează întâi `torch` cu CUDA de pe pyto
 
 Estimările pentru GPU nu sunt încă măsurate pe serverul real: urmărește linia `stats` din log.
 
+## Zone de detecție, program de armare și decizia dispecerului
+
+**Zone + program** (pagina camerei → „Zone de detecție și program de armare”):
+
+- Desenezi pe imaginea camerei una sau mai multe zone (click pentru puncte, dublu-click sau Enter ca să închizi zona).
+  Detecția contează doar dacă persoana sau vehiculul **stă cu picioarele (roțile) în zonă**, adică marginea
+  de jos a chenarului. Și mișcarea care pornește YOLO e măsurată doar în zone.
+- Program de armare: zile și intervale (de ex. Lu–Vi 18:00–07:00; un interval care trece de miezul nopții
+  aparține zilei în care începe). În afara programului camera nu e analizată deloc.
+  Ora e cea a serverului: pornește worker-ul cu `TZ=Europe/Bucharest`.
+- Fără zone = toată imaginea; fără program = armat mereu. Worker-ul preia modificările în maxim 60 s, fără reconectare.
+
+**Decizia dispecerului**:
+
+- Fiecare alertă salvată pe server vine cu `detectionId`. Toast-ul din consolă rămâne pe ecran până când
+  dispecerul alege **Confirmat**, **Alarmă falsă** sau **Escaladat**, cu notă opțională.
+- Decizia e salvată pe eveniment (cine, când, nota), în Audit și, dacă există o sesizare deschisă pe același
+  obiectiv, în cronologia ei.
+- Pagina **Evenimente AI** (`/detections`): evenimentele pe 24 h / 7 / 30 zile, numărate pe decizie, procentul de
+  alarme false și camerele cu cele mai multe alarme false, cu link direct la zonele lor.
+
+După actualizare, rulează `npx prisma db push` (câmpuri noi pe `Camera` și `CameraDetection`).
+
 ## Tokens & securitate
 
 `.env` are:
@@ -161,5 +184,4 @@ Acum sistemul nu vede A5000 (`lspci` arată doar Matrox). Fă:
 - Worker-ul **nu** are mecanism de retry exponențial la SMTP/HTTP fail — eveniment pierdut dacă serverul moare.
 - Stream proxy fără TLS (HTTP) — bun doar pe LAN izolat.
 - Niciun control de bandwidth — 20 camere 720p @ 800kbps = ~16 Mbps proxy upstream.
-- Nu există încă pagină de „Detection log" în UI — datele sunt în tabela `CameraDetection` (vezi cu `npx prisma studio`).
 - Snapshot-urile YOLO se acumulează — pune cron pentru cleanup (`find yolo-worker/snapshots -mtime +7 -delete`).

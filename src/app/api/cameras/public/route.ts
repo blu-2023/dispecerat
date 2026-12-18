@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { parseStored } from "@/lib/detection-rules";
 
 // Token-protected camera list for the stream proxy + YOLO worker.
 // Returns RTSP URLs across all organizations (the proxy runs on the same host
@@ -25,8 +26,15 @@ export async function GET(request: NextRequest) {
       position: true,
       siteId: true,
       organizationId: true,
+      detectionZones: true,
+      armSchedule: true,
     },
     orderBy: [{ monitor: "asc" }, { position: "asc" }],
   });
-  return NextResponse.json(cameras);
+  // Zones and schedule are stored as JSON text; the worker gets them parsed.
+  return NextResponse.json(cameras.map(c => ({
+    ...c,
+    detectionZones: parseStored(c.detectionZones),
+    armSchedule: parseStored(c.armSchedule),
+  })));
 }

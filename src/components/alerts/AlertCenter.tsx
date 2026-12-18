@@ -11,11 +11,18 @@
  *  - Renders a bell icon in the bottom-right with unread count and
  *    a dropdown that lists recent alerts.
  *
+ *  - Alerts saved by the server carry a detectionId: the toast then stays
+ *    until the dispatcher decides (Confirmat / Alarmă falsă / Escaladat,
+ *    with an optional note), and the decision is saved for reports.
+ *
  * Hides itself on /walls/* live pages (those already show their own overlay).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Bell, BellOff, Volume2, VolumeX, X } from "lucide-react";
+import Link from "next/link";
+import DecisionButtons, { STATUS_BADGE, type Decision } from "./DecisionButtons";
+import { STATUS_LABEL } from "@/lib/detection-rules";
 
 type DetectionEvent = {
   cameraId: string;
@@ -23,6 +30,7 @@ type DetectionEvent = {
   confidence?: number;
   ts?: string;
   snapshotPath?: string | null;
+  detectionId?: string;
 };
 
 type Alert = DetectionEvent & {
@@ -30,7 +38,15 @@ type Alert = DetectionEvent & {
   cameraName?: string;
   siteName?: string;
   receivedAt: number;
+  decision?: Decision;
 };
+
+const VEHICLE_LABELS = new Set(["vehicle", "car", "truck", "bus", "motorcycle", "bicycle"]);
+function alertTitle(label?: string) {
+  if (label === "motion") return "Mișcare detectată";
+  if (label && VEHICLE_LABELS.has(label)) return "Vehicul detectat";
+  return "Persoană detectată";
+}
 
 type CameraInfo = { id: string; name: string; site?: { name: string; code: string } };
 
@@ -119,7 +135,10 @@ export default function AlertCenter() {
       setUnread(u => u + 1);
       setToast(alert);
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-      toastTimerRef.current = setTimeout(() => setToast(null), TOAST_DURATION_MS);
+      // A saved alert waits for the dispatcher's decision; others fade out.
+      if (!alert.detectionId) {
+        toastTimerRef.current = setTimeout(() => setToast(null), TOAST_DURATION_MS);
+      }
       if (!muted) {
         try {
           const a = audioRef.current;
@@ -155,7 +174,13 @@ export default function AlertCenter() {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
   }
 
+  function recordDecision(alertId: string, decision: Decision) {
+    setAlerts(prev => prev.map(a => (a.id === alertId ? { ...a, decision } : a)));
+    setToast(t => (t?.id === alertId ? null : t));
+  }
+
   const recent = useMemo(() => alerts.slice(0, 10), [alerts]);
+  const pending = alerts.filter(a => a.detectionId && !a.decision).length;
 
   if (hidden) return null;
 
@@ -179,7 +204,7 @@ export default function AlertCenter() {
             )}
             <div className="flex-1 min-w-0">
               <div className="flex items-center justify-between gap-2">
-                <div className="text-xs uppercase tracking-wide text-red-300 font-bold">Persoană detectată</div>
+                <div className="text-xs uppercase tracking-wide text-red-300 font-bold">{alertTitle(toast.label)}</div>
                 <button onClick={dismissToast} className="text-red-300 hover:text-white"><X className="w-4 h-4" /></button>
               </div>
               <div className="font-semibold text-white truncate">{toast.cameraName || toast.cameraId}</div>
@@ -189,6 +214,20 @@ export default function AlertCenter() {
               </div>
             </div>
           </div>
+          {toast.detectionId && (
+            <div className="rounded-b-lg border-2 border-t-0 border-red-600 bg-red-950/95 px-3 pb-3 -mt-1 pt-2">
+              <DecisionButtons
+                key={toast.detectionId}
+                detectionId={toast.detectionId}
+                onDecided={(d) => recordDecision(toast.id, d)}
+              />
+              {pending > 1 && (
+                <div className="mt-1.5 text-[11px] text-red-200/80">
+                  încă {pending - 1} {pending - 1 === 1 ? "alertă nepreluată" : "alerte nepreluate"} în clopoțel
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -250,14 +289,29 @@ export default function AlertCenter() {
                           <div className="text-[11px] text-neutral-500 mt-0.5">
                             conf {(a.confidence ?? 0).toFixed(2)} · {new Date(a.receivedAt).toLocaleString("ro-RO")}
                           </div>
+                          {a.decision ? (
+                            <div className="mt-1 flex items-center gap-1.5 text-[11px]">
+                              <span className={`rounded border px-1.5 py-0.5 ${STATUS_BADGE[a.decision.status]}`}>
+                                {STATUS_LABEL[a.decision.status]}
+                              </span>
+                              {a.decision.note && <span className="truncate text-neutral-400">{a.decision.note}</span>}
+                            </div>
+                          ) : a.detectionId ? (
+                            <div className="mt-1.5">
+                              <DecisionButtons compact detectionId={a.detectionId} onDecided={(d) => recordDecision(a.id, d)} />
+                            </div>
+                          ) : null}
                         </div>
                       </li>
                     ))}
                   </ul>
                 )}
               </div>
-              <div className="px-3 py-2 text-[11px] text-neutral-500 border-t border-neutral-800">
-                Apasă clopoțelul ca să resetezi contorul. Sunetul respectă starea mute.
+              <div className="px-3 py-2 text-[11px] text-neutral-500 border-t border-neutral-800 flex items-center justify-between gap-2">
+                <span>Apasă clopoțelul ca să resetezi contorul.</span>
+                <Link href="/detections" className="text-blue-400 hover:underline whitespace-nowrap" onClick={() => setOpen(false)}>
+                  Toate evenimentele →
+                </Link>
               </div>
             </div>
           )}

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getOrgId } from "@/lib/session";
+import { normalizeSchedule, normalizeZones } from "@/lib/detection-rules";
 
 export async function GET(
   _request: NextRequest,
@@ -35,6 +36,20 @@ export async function PATCH(
     }
     const body = await request.json();
     const { siteId, nvrId, channel, name, rtspUrl, enabled, yoloEnabled, alarmType, position, monitor, notes } = body;
+    let zones: string | null | undefined;
+    let schedule: string | null | undefined;
+    try {
+      if (body.detectionZones !== undefined) {
+        const z = normalizeZones(body.detectionZones);
+        zones = z ? JSON.stringify(z) : null;
+      }
+      if (body.armSchedule !== undefined) {
+        const r = normalizeSchedule(body.armSchedule);
+        schedule = r ? JSON.stringify(r) : null;
+      }
+    } catch (e) {
+      return NextResponse.json({ error: e instanceof Error ? e.message : "date invalide" }, { status: 400 });
+    }
     const camera = await prisma.camera.update({
       where: { id },
       data: {
@@ -49,6 +64,8 @@ export async function PATCH(
         ...(position !== undefined && { position }),
         ...(monitor !== undefined && { monitor }),
         ...(notes !== undefined && { notes }),
+        ...(zones !== undefined && { detectionZones: zones }),
+        ...(schedule !== undefined && { armSchedule: schedule }),
       },
     });
     return NextResponse.json(camera);

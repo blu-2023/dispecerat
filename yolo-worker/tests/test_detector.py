@@ -193,3 +193,65 @@ def test_camera_list_changes_restart_readers():
     old = det.states["cam0"].reader
     det.set_cameras([{"id": "cam0", "rtspUrl": "rtsp://h/0b", "alarmType": "person"}])
     assert set(det.states) == {"cam0"} and det.states["cam0"].reader is not old
+
+
+# --- zones & schedule ----------------------------------------------------------
+
+from datetime import datetime  # noqa: E402
+
+import rules  # noqa: E402
+
+
+def test_point_in_polygon_and_box_foot():
+    square = [(0.5, 0.5), (1.0, 0.5), (1.0, 1.0), (0.5, 1.0)]
+    assert rules.point_in_polygon(0.75, 0.75, square)
+    assert not rules.point_in_polygon(0.25, 0.75, square)
+    # box whose feet stand in the lower-right square
+    assert rules.box_in_zones((0.6, 0.1, 0.8, 0.9), [square])
+    # same box shifted left: head area irrelevant, feet outside
+    assert not rules.box_in_zones((0.1, 0.1, 0.3, 0.9), [square])
+    assert rules.box_in_zones((0.1, 0.1, 0.3, 0.9), [])  # no zones = whole image
+
+
+def test_schedule_with_overnight_range():
+    sched = rules.parse_schedule([{"days": [5], "start": "18:00", "end": "07:00"}])  # Friday night
+    fri = datetime(2026, 12, 18, 20, 0)  # Friday
+    assert rules.is_armed(sched, fri)
+    assert rules.is_armed(sched, datetime(2026, 12, 19, 6, 59))  # Saturday morning, still Friday's range
+    assert not rules.is_armed(sched, datetime(2026, 12, 19, 7, 0))
+    assert not rules.is_armed(sched, datetime(2026, 12, 18, 17, 59))
+    assert not rules.is_armed(sched, datetime(2026, 12, 19, 20, 0))  # Saturday evening not listed
+    assert rules.is_armed([], fri)  # no schedule = always armed
+
+
+def test_invalid_rules_are_ignored():
+    assert rules.parse_zones("not json") == []
+    assert rules.parse_zones([{"points": [[0, 0], [1, 1]]}]) == []  # < 3 points
+    assert rules.parse_schedule([{"days": [], "start": "10:00", "end": "11:00"}]) == []
+
+
+class EdgeModel(FakeModel):
+    """Person standing on the left edge of the image."""
+    def predict(self, source, **kw):
+        self.calls.append(len(source))
+        return [_Result([(0, 0.9, [0, 0, img.shape[1] * 0.2, img.shape[0] * 0.9])]) for img in source]
+
+
+def test_detection_outside_zone_is_ignored():
+    det, model, events, _ = make_detector(n_cams=1)
+    det.model = EdgeModel()
+    right_half = [[0.5, 0], [1, 0], [1, 1], [0.5, 1]]
+    det.set_cameras([{"id": "cam0", "rtspUrl": "rtsp://h/0", "alarmType": "person",
+                      "detectionZones": [{"name": "dreapta", "points": right_half}]}])
+    run_for(det, 1000.0, 30)
+    assert det.model.calls  # it did look
+    assert events == []  # but the person was outside the zone
+
+
+def test_disarmed_camera_is_not_analysed():
+    det, model, events, _ = make_detector(n_cams=1)
+    now = datetime(2026, 12, 18, 12, 0).timestamp()  # Friday noon
+    det.set_cameras([{"id": "cam0", "rtspUrl": "rtsp://h/0", "alarmType": "person",
+                      "armSchedule": [{"days": [1, 2, 3, 4, 5], "start": "18:00", "end": "07:00"}]}])
+    run_for(det, now, 30)
+    assert model.calls == [] and events == []

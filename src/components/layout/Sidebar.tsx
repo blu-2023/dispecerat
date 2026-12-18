@@ -20,12 +20,14 @@ import {
   Video,
   Download,
   Wrench,
+  ScanEye,
 } from "lucide-react";
 
 const navigation = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { name: "Pereți video", href: "/walls", icon: MonitorPlay },
   { name: "Camere", href: "/cameras", icon: Video },
+  { name: "Evenimente AI", href: "/detections", icon: ScanEye },
   { name: "NVR-uri & obiective", href: "/video-sites", icon: Camera },
   { name: "Sesizare nouă", href: "/incidents/new", icon: AlertTriangle },
   { name: "Sesizări", href: "/incidents", icon: ScrollText },

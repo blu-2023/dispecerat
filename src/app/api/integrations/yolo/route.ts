@@ -22,12 +22,13 @@ export async function POST(request: NextRequest) {
   const camera = await prisma.camera.findUnique({ where: { id: body.cameraId } });
   if (!camera) return NextResponse.json({ error: "camera not found" }, { status: 404 });
 
-  await prisma.cameraDetection.create({
+  const detection = await prisma.cameraDetection.create({
     data: {
       cameraId: camera.id,
       label: body.label || "person",
       confidence: Number(body.confidence || 0),
       snapshotPath: body.snapshotPath || null,
+      verified: Boolean(body.verification?.verified),
     },
   });
 
@@ -61,5 +62,7 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  return NextResponse.json({ ok: true });
+  // The worker sends this id with the alert, so the dispatcher's decision
+  // (confirmed / false alarm / escalated) is saved on this record.
+  return NextResponse.json({ ok: true, id: detection.id });
 }
