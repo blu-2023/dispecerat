@@ -4,6 +4,7 @@ import { getOrgId } from "@/lib/session";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DETECTION_STATUSES, STATUS_LABEL, isDetectionStatus, type DetectionStatus } from "@/lib/detection-rules";
 import DetectionsTable, { type DetectionRow } from "./client";
+import SendDailyReport from "./send-daily";
 
 export const dynamic = "force-dynamic";
 
@@ -86,6 +87,7 @@ export default async function DetectionsPage({ searchParams }: { searchParams: P
     confidence: r.confidence,
     verified: r.verified,
     snapshotPath: r.snapshotPath,
+    hasClip: Boolean(r.clipPath),
     status: isDetectionStatus(r.status) ? r.status : "NEW",
     note: r.note,
     handledBy: r.handledBy?.name ?? null,
@@ -101,7 +103,8 @@ export default async function DetectionsPage({ searchParams }: { searchParams: P
             Detecțiile camerelor și decizia dispecerului pe fiecare.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <SendDailyReport />
           {PERIODS.map(p => (
             <Link
               key={p.days}

@@ -110,6 +110,8 @@ class Verification:
     best_conf: float = 0.0
     best_label: str | None = None
     best_frame: np.ndarray | None = None
+    best_box: "Box | None" = None
+    clip_path: str | None = None
 
 
 @dataclass
@@ -167,6 +169,28 @@ def small_gray(image: np.ndarray) -> np.ndarray:
     return cv2.cvtColor(cv2.resize(image, (160, 90)), cv2.COLOR_BGR2GRAY)
 
 
+def mark_frame(image: np.ndarray, box: "Box | None", label: str, zones: list) -> np.ndarray:
+    """Copy of the frame with the detection box, its label and the zones drawn on it."""
+    out = image.copy()
+    h, w = out.shape[:2]
+    for z in zones:
+        pts = np.array([[round(x * (w - 1)), round(y * (h - 1))] for x, y in z], dtype=np.int32)
+        cv2.polylines(out, [pts], True, (80, 200, 80), 1, cv2.LINE_AA)
+    if box is not None:
+        x1, y1, x2, y2 = box.xyxy
+        p1, p2 = (round(x1 * w), round(y1 * h)), (round(x2 * w), round(y2 * h))
+        cv2.rectangle(out, p1, p2, (0, 0, 255), 2)
+        text = f"{label} {box.conf:.2f}"
+        (tw, th), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
+        ty = max(th + 4, p1[1])
+        cv2.rectangle(out, (p1[0], ty - th - 4), (p1[0] + tw + 4, ty), (0, 0, 255), -1)
+        cv2.putText(out, text, (p1[0] + 2, ty - 3), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
+    stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    cv2.putText(out, stamp, (6, h - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 0, 0), 3, cv2.LINE_AA)
+    cv2.putText(out, stamp, (6, h - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 255), 1, cv2.LINE_AA)
+    return out
+
+
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -174,8 +198,10 @@ def now_iso() -> str:
 class Detector(threading.Thread):
     def __init__(self, model, device: str, push: Callable[[dict], None],
                  save_snapshot: Callable[[str, np.ndarray], str | None],
-                 reader_factory: Callable[[dict], CameraReader] | None = None):
+                 reader_factory: Callable[[dict], CameraReader] | None = None,
+                 clips_dir: str | None = None):
         super().__init__(daemon=True, name="detector")
+        self.clips_dir = clips_dir
         self.model = model
         self.device = device
         self.push = push
@@ -329,7 +355,7 @@ class Detector(threading.Thread):
     def _detect(self, st: CameraState, frame: Frame, boxes: list[Box], now: float, verifying: int) -> int:
         """Returns 1 if a verification was started."""
         wanted = detect_classes(st.alarm_type)
-        best, best_label, valid_hit = 0.0, "object", False
+        best, best_label, valid_hit, best_box = 0.0, "object", False, None
         for b in boxes:
             if b.cls not in wanted or b.conf < CONF:
                 continue
@@ -338,7 +364,7 @@ class Detector(threading.Thread):
             if b.area_ratio < MIN_BBOX_RATIO or b.area_ratio > MAX_BBOX_RATIO:
                 continue  # implausible size
             if b.conf > best:
-                best, best_label = b.conf, LABELS.get(b.cls, f"class_{b.cls}")
+                best, best_label, best_box = b.conf, LABELS.get(b.cls, f"class_{b.cls}"), b
                 valid_hit = valid_hit or b.conf >= HIGH_CONF
         if now - st.last_hit_at > HIT_GAP_RESET:
             st.consecutive_hits = 0
@@ -351,14 +377,20 @@ class Detector(threading.Thread):
             return 0
         st.last_emit = now
         st.consecutive_hits = 0
-        snap = self.save_snapshot(st.id, frame.image)
+        snap = self.save_snapshot(st.id, mark_frame(frame.image, best_box, best_label, st.zones))
+        # The clip starts now, with the reader's pre-event buffer in front.
+        clip = None
+        if self.clips_dir:
+            clip = st.reader.start_clip(os.path.join(self.clips_dir, f"{st.id}-{int(now)}.mp4"))
         if verifying >= MAX_VERIFYING:
             LOG.warning("too many verifications running — emitting direct (unverified) %s", st.id)
             self.push({"cameraId": st.id, "label": best_label, "confidence": round(best, 3), "ts": now_iso(),
-                       "snapshotPath": snap, "verification": {"verified": False, "reason": "queue_full"}})
+                       "snapshotPath": snap, "clipPath": clip,
+                       "verification": {"verified": False, "reason": "queue_full"}})
             return 0
         st.verify = Verification(started=now, until=now + VERIFY_DURATION + 2.0,
-                                 primary_label=best_label, snapshot_path=snap, next_sample=now)
+                                 primary_label=best_label, snapshot_path=snap, next_sample=now,
+                                 clip_path=clip)
         st.reader.decode_all_frames_for(VERIFY_DURATION + 3.0)
         LOG.info("DETECT-PENDING %s %s conf=%.2f → verifying", st.id, best_label, best)
         return 1
@@ -368,11 +400,11 @@ class Detector(threading.Thread):
         if v is None:
             return
         wanted = verify_classes(st.alarm_type)
-        best_cls, best_conf = None, 0.0
+        best_cls, best_conf, best_box = None, 0.0, None
         for b in boxes:
             if b.cls in wanted and b.conf >= VERIFY_HIGH_CONF and b.conf > best_conf \
                     and box_in_zones(b.xyxy, st.zones):
-                best_cls, best_conf = b.cls, b.conf
+                best_cls, best_conf, best_box = b.cls, b.conf, b
         i = v.samples
         v.samples += 1
         if best_cls is None:
@@ -383,7 +415,7 @@ class Detector(threading.Thread):
         v.counts[category(best_cls)] += 1
         v.per_frame.append({"i": i, "cls": lbl, "conf": round(best_conf, 3)})
         if best_conf > v.best_conf:
-            v.best_conf, v.best_label, v.best_frame = best_conf, lbl, frame.image
+            v.best_conf, v.best_label, v.best_frame, v.best_box = best_conf, lbl, frame.image, best_box
 
     def _finish_verification(self, st: CameraState, now: float) -> None:
         v, st.verify = st.verify, None
@@ -409,8 +441,11 @@ class Detector(threading.Thread):
         if verdict is None:
             LOG.info("VERIFIED-SUPPRESSED %s: %s (counts=%s, elapsed=%.1fs) — would have been false alert",
                      st.id, v.primary_label, v.counts, elapsed)
+            if v.clip_path:
+                st.reader.cancel_clip(v.clip_path)
             return
-        snap = self.save_snapshot(st.id, v.best_frame) if v.best_frame is not None else v.snapshot_path
+        snap = (self.save_snapshot(st.id, mark_frame(v.best_frame, v.best_box, v.best_label or verdict, st.zones))
+                if v.best_frame is not None else v.snapshot_path)
         LOG.info("VERIFIED-ALERT %s: %s (counts=%s, ratio=%.2f, conf=%.2f, elapsed=%.1fs)",
                  st.id, verdict, v.counts, majority_count / total, v.best_conf, elapsed)
         self.push({
@@ -419,6 +454,9 @@ class Detector(threading.Thread):
             "confidence": round(v.best_conf, 3),
             "ts": now_iso(),
             "snapshotPath": snap,
+            # Still recording when the alert goes out: the file appears when
+            # the 30 s are done (``<clip>.part`` until then).
+            "clipPath": v.clip_path,
             "verification": {
                 "verified": True,
                 "category": majority,

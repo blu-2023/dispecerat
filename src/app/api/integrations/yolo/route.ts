@@ -28,6 +28,7 @@ export async function POST(request: NextRequest) {
       label: body.label || "person",
       confidence: Number(body.confidence || 0),
       snapshotPath: body.snapshotPath || null,
+      clipPath: typeof body.clipPath === "string" ? body.clipPath : null,
       verified: Boolean(body.verification?.verified),
     },
   });

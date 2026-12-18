@@ -52,6 +52,7 @@ dev.db-journal
 
 # YOLO snapshots & venv
 /yolo-worker/snapshots
+/yolo-worker/clips
 /yolo-worker/.venv
 
 # Stream proxy logs

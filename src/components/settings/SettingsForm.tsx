@@ -19,6 +19,7 @@ interface OrgData {
   smtpUser: string;
   smtpPass: string;
   smtpFrom: string;
+  dailyReportTo: string;
   plan: string;
 }
 
@@ -158,6 +159,18 @@ export default function SettingsForm({ org }: { org: OrgData }) {
               onChange={(e) => update("smtpFrom", e.target.value)}
               placeholder="dispecerat@firma.ro"
             />
+          </div>
+          <div className="space-y-2">
+            <Label>Raport zilnic evenimente AI — destinatari</Label>
+            <Input
+              value={form.dailyReportTo}
+              onChange={(e) => update("dailyReportTo", e.target.value)}
+              placeholder="sef.tura@firma.ro, client@firma.ro"
+            />
+            <p className="text-xs text-muted-foreground">
+              Separați prin virgulă. Gol = raportul zilnic nu se trimite. Se trimite în fiecare dimineață
+              (ora din DAILY_REPORT_AT a worker-ului AI, implicit 07:00) pentru ziua precedentă.
+            </p>
           </div>
         </CardContent>
       </Card>

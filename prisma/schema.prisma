@@ -22,6 +22,8 @@ model Organization {
   smtpUser  String?
   smtpPass  String?
   smtpFrom  String?
+  // Daily AI events report: comma-separated recipients. Empty = not sent.
+  dailyReportTo String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -198,6 +200,8 @@ model CameraDetection {
   confidence  Float
   // Optional snapshot path saved by the worker on disk for review.
   snapshotPath String?
+  // 30 s event clip (MP4, starts a few seconds before the detection).
+  clipPath    String?
   // True when the worker's clip verification confirmed the detection.
   verified    Boolean  @default(false)
   // Dispatcher decision: NEW | CONFIRMED | FALSE_ALARM | ESCALATED
