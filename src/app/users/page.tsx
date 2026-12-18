@@ -1,3 +1,4 @@
+import { lockedUserIds } from "@/lib/login-guard";
 import { prisma } from "@/lib/prisma";
 import { getSessionOrThrow } from "@/lib/session";
 import { USER_ADMIN_ROLES } from "@/lib/constants";
@@ -11,15 +12,22 @@ export default async function UsersPage() {
 
   const users = await prisma.user.findMany({
     where: { organizationId: session.user.organizationId },
-    select: { id: true, name: true, email: true, role: true, active: true, createdAt: true },
+    select: { id: true, name: true, email: true, role: true, active: true, createdAt: true, totpEnabled: true, lastLoginAt: true },
     orderBy: { createdAt: "desc" },
   });
+
+  const locked = await lockedUserIds(session.user.organizationId);
 
   return (
     <UsersClient
       currentUserId={session.user.id}
       canManage={canManage}
-      users={users.map(u => ({ ...u, createdAt: u.createdAt.toISOString() }))}
+      users={users.map(u => ({
+        ...u,
+        createdAt: u.createdAt.toISOString(),
+        lastLoginAt: u.lastLoginAt?.toISOString() ?? null,
+        locked: locked.has(u.id),
+      }))}
     />
   );
 }

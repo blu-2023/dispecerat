@@ -11,6 +11,7 @@ declare module "next-auth" {
       organizationName: string;
       organizationSlug: string;
       organizationPlan: string;
+      must2fa?: boolean;
     };
   }
 
@@ -20,6 +21,8 @@ declare module "next-auth" {
     organizationName: string;
     organizationSlug: string;
     organizationPlan: string;
+    must2fa?: boolean;
+    expiresAt?: number;
   }
 }
 
@@ -31,5 +34,7 @@ declare module "next-auth/jwt" {
     organizationName: string;
     organizationSlug: string;
     organizationPlan: string;
+    must2fa?: boolean;
+    expiresAt?: number;
   }
 }

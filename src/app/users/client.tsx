@@ -11,7 +11,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { roleLabels, roleOptions } from "@/lib/constants";
 
-type User = { id: string; name: string; email: string; role: string; active: boolean; createdAt: string };
+type User = {
+  id: string; name: string; email: string; role: string; active: boolean; createdAt: string;
+  totpEnabled?: boolean; locked?: boolean; lastLoginAt?: string | null;
+};
 
 export default function UsersClient({
   users: initial, currentUserId, canManage,
@@ -45,6 +48,23 @@ export default function UsersClient({
     refresh();
   }
 
+  async function security(u: User, action: "reset2fa" | "unlock") {
+    const q = action === "reset2fa"
+      ? `Resetezi 2FA pentru „${u.name}"? La următoarea autentificare își va configura din nou aplicația.`
+      : `Deblochezi contul „${u.name}"?`;
+    if (!confirm(q)) return;
+    const r = await fetch(`/api/users/${u.id}/security`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+    });
+    if (!r.ok) { alert((await r.json().catch(() => ({}))).error || "Eroare"); return; }
+    setUsers(users.map(x => x.id === u.id
+      ? { ...x, ...(action === "reset2fa" ? { totpEnabled: false } : { locked: false }) }
+      : x));
+    refresh();
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -71,6 +91,7 @@ export default function UsersClient({
                 <TableHead>Email</TableHead>
                 <TableHead>Rol</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead>2FA</TableHead>
                 {canManage && <TableHead className="text-right">Acțiuni</TableHead>}
               </TableRow>
             </TableHeader>
@@ -96,6 +117,12 @@ export default function UsersClient({
                     <Badge className={u.active ? "bg-green-900/30 text-green-400" : "bg-slate-700 text-slate-300"}>
                       {u.active ? "Activ" : "Inactiv"}
                     </Badge>
+                    {u.locked && <Badge className="ml-1.5 bg-red-900/30 text-red-400">Blocat</Badge>}
+                  </TableCell>
+                  <TableCell>
+                    <Badge className={u.totpEnabled ? "bg-green-900/30 text-green-400" : "bg-slate-700 text-slate-300"}>
+                      {u.totpEnabled ? "Activ" : "Nu"}
+                    </Badge>
                   </TableCell>
                   {canManage && (
                     <TableCell className="text-right">
@@ -106,6 +133,12 @@ export default function UsersClient({
                         <Button size="xs" variant="outline" onClick={() => setResettingId(resettingId === u.id ? null : u.id)}>
                           Parolă
                         </Button>
+                        {u.totpEnabled && (
+                          <Button size="xs" variant="outline" onClick={() => security(u, "reset2fa")}>Reset 2FA</Button>
+                        )}
+                        {u.locked && (
+                          <Button size="xs" variant="outline" onClick={() => security(u, "unlock")}>Deblochează</Button>
+                        )}
                         {u.id !== currentUserId && (
                           <>
                             <Button size="xs" variant="outline" onClick={() => toggleActive(u)}>
@@ -121,14 +154,14 @@ export default function UsersClient({
               ))}
               {resettingId && (
                 <TableRow>
-                  <TableCell colSpan={5}>
+                  <TableCell colSpan={6}>
                     <PasswordReset userId={resettingId} onDone={() => { setResettingId(null); refresh(); }} />
                   </TableCell>
                 </TableRow>
               )}
               {users.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={canManage ? 5 : 4} className="text-center text-muted-foreground">
+                  <TableCell colSpan={canManage ? 6 : 5} className="text-center text-muted-foreground">
                     Niciun utilizator.
                   </TableCell>
                 </TableRow>
