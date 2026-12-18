@@ -41,6 +41,7 @@ model Organization {
   wallPages      WallPage[]
   nvrs           Nvr[]
   tickets        Ticket[]
+  plateEntries PlateEntry[]
 }
 
 model User {
@@ -173,6 +174,11 @@ model Camera {
   //     "talkdown": { "mode": "off|auto|manual", "target": "self|camera|url",
   //                   "cameraId", "url", "vendor", "repeat" } }
   alertActions   String?
+  // Licence plate reading: off | ai (server reads the main stream) |
+  // camera (the camera's own ANPR pushes plates to the server).
+  anprMode       String   @default("off")
+  // When a plate raises an alert: black (black list only) | notwhite (any plate not on the white list)
+  anprAlert      String   @default("black")
   notes          String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
@@ -183,6 +189,7 @@ model Camera {
   detections   CameraDetection[]
   tickets      Ticket[]
   health       CameraHealth?
+  plateReads   PlateRead[]
   healthEvents CameraHealthEvent[]
 }
 
@@ -223,6 +230,8 @@ model CameraDetection {
   clipPath    String?
   // True when the worker's clip verification confirmed the detection.
   verified    Boolean  @default(false)
+  // Extra text for the dispatcher: plate number, rule / zone / line name…
+  detail      String?
   // Dispatcher decision: NEW | CONFIRMED | FALSE_ALARM | ESCALATED
   status      String   @default("NEW")
   note        String?
@@ -526,4 +535,40 @@ model SystemNode {
   createdAt DateTime @default(now())
 
   @@unique([kind, name])
+}
+
+// White / black lists of licence plates (per organization).
+model PlateEntry {
+  id             String    @id @default(cuid())
+  organizationId String
+  plate          String    // normalized: uppercase letters and digits only
+  list           String    // WHITE | BLACK
+  label          String?   // owner, company, reason…
+  validUntil     DateTime?
+  createdAt      DateTime  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, plate])
+}
+
+// Every plate read by the server AI or by an ANPR camera.
+model PlateRead {
+  id           String   @id @default(cuid())
+  cameraId     String
+  plate        String
+  confidence   Float
+  source       String   // ai | camera
+  // Which list matched: WHITE | BLACK | null; fuzzy = matched with one character off
+  list         String?
+  fuzzy        Boolean  @default(false)
+  matched      String?  // the list entry's plate, when it differs (fuzzy)
+  snapshotPath String?
+  detectionId  String?
+  createdAt    DateTime @default(now())
+
+  camera Camera @relation(fields: [cameraId], references: [id], onDelete: Cascade)
+
+  @@index([plate, createdAt])
+  @@index([createdAt])
 }

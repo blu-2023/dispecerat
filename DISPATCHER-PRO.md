@@ -212,6 +212,27 @@ Reglaje (env pe serverul AI): `PTZ_TRACK_GAIN` (1.2), `PTZ_TRACK_DEADZONE` (0.1)
 `PTZ_TRACK_SAMPLE_SECONDS` (0.4), `PTZ_SETTLE_SECONDS` (3), `TALKDOWN_COOLDOWN_SECONDS` (30),
 `YOLO_ACTIONS_PORT` (4003, doar localhost; web-ul trimite comenzile la `YOLO_ACTIONS_URL`).
 
+## Numere auto (ANPR)
+
+Pagina **Numere auto** (`/plates`): liste albe / negre (lipești câte un număr pe rând, opțional cu
+descriere și dată de expirare) și toate numerele citite, cu căutare.
+
+Pe pagina camerei, secțiunea **ANPR**:
+- **Serverul AI**: serverul citește fluxul principal (HD) al camerei când e mișcare și rulează
+  fast-alpr (detector de plăcuțe + OCR, ONNX, ~1 citire/s pe cameră). `pip install "fast-alpr[onnx]"`
+  (pe GPU și `onnxruntime-gpu`). Modelele (~11 MB) se descarcă automat de pe GitHub la prima pornire.
+- **Camera ANPR (Hikvision)**: camera trimite singură numărul. Pe cameră: HTTP Listening către
+  `IP-server:4004`, URL `/anpr/<YOLO_INGEST_TOKEN>`. Camera e recunoscută după IP.
+- **Alertă când**: numărul e pe lista neagră (implicit) sau nu e pe lista albă (acces controlat).
+  O citire cu un caracter diferit de un număr din lista neagră (ex. 8/B, 0/O) dă alertă „posibil”.
+
+Alerta apare ca orice eveniment AI (poză cu numărul încadrat, clip 30 s pentru citirea AI, decizie,
+raport), cu numărul în titlu. Același număr pe aceeași cameră nu se raportează din nou 2 minute.
+
+Env: `ANPR_MIN_CONFIDENCE` (0.8), `ANPR_SAMPLE_SECONDS` (1), `ANPR_REPEAT_SECONDS` (120),
+`ANPR_LISTEN_PORT` (4004), `ANPR_DETECTOR_MODEL`, `ANPR_OCR_MODEL` (`cct-xs-v2-global-model`;
+pentru plăcuțe europene se poate încerca `european-plates-mobile-vit-v2-model`).
+
 ## Tokens & securitate
 
 `.env` are:
@@ -225,6 +246,8 @@ Folosit de:
 - proxy → `GET /api/cameras/public` (mapare cameraId → RTSP)
 
 ## Endpoint-uri noi
+
+- `POST /api/integrations/plate` (worker → server, token), `POST /api/plates`, `DELETE /api/plates/[id]`; worker `:4004/anpr/<token>` (push de la camere).
 
 - `POST /api/cameras/[id]/action` `{action: talkdown|ptz|ptz_stop}` (sesiune) → worker `:4003/action`; `POST/DELETE /api/settings/talkdown-audio`; `GET /api/audio/[name]`.
 

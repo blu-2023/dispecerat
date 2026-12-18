@@ -2,7 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { getOrgId } from "@/lib/session";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { DETECTION_STATUSES, STATUS_LABEL, isDetectionStatus, type DetectionStatus } from "@/lib/detection-rules";
+import { DETECTION_STATUSES, STATUS_LABEL, detectionText, isDetectionStatus, type DetectionStatus } from "@/lib/detection-rules";
 import DetectionsTable, { type DetectionRow } from "./client";
 import SendDailyReport from "./send-daily";
 
@@ -83,7 +83,7 @@ export default async function DetectionsPage({ searchParams }: { searchParams: P
     cameraId: r.camera.id,
     cameraName: r.camera.name,
     siteLabel: `${r.camera.site.code} · ${r.camera.site.name}`,
-    label: r.label,
+    label: detectionText(r.label, r.detail),
     confidence: r.confidence,
     verified: r.verified,
     snapshotPath: r.snapshotPath,

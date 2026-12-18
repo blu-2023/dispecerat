@@ -51,6 +51,7 @@ except Exception:
 from detector import Detector
 from health import HealthMonitor
 from responder import Responder
+from anpr import AnprManager
 
 LOG = logging.getLogger("yolo")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -92,6 +93,7 @@ loop_ref: asyncio.AbstractEventLoop = None  # set by main()
 event_queue: "asyncio.Queue[dict]" = None
 detector: "Detector" = None
 responder: "Responder" = None
+anpr: "AnprManager" = None
 model = None
 
 
@@ -206,6 +208,7 @@ async def reload_loop():
         cams = await asyncio.to_thread(load_cameras)
         if cams is not None:
             responder.set_cameras(cams)
+            anpr.set_cameras(cams)
             detector.set_cameras(detection_cameras(cams))
         await asyncio.sleep(60)
 
@@ -220,6 +223,51 @@ def fetch_audio(name: str) -> bytes | None:
     except Exception as e:  # noqa: BLE001
         LOG.warning("talk-down audio %s: %s", name, e)
     return None
+
+
+def post_plate(read: dict) -> dict | None:
+    """Save a plate read; the web app answers with the list match and whether to alert."""
+    try:
+        r = requests.post(f"{WEB}/api/integrations/plate", json=read, headers={"x-yolo-token": TOKEN}, timeout=3)
+        if r.ok:
+            return r.json()
+        LOG.warning("plate %s: HTTP %s", read.get("plate"), r.status_code)
+    except Exception as e:  # noqa: BLE001
+        LOG.warning("plate %s: %s", read.get("plate"), e)
+    return None
+
+
+ANPR_LISTEN_HOST = os.environ.get("ANPR_LISTEN_HOST", "0.0.0.0")
+ANPR_LISTEN_PORT = int(os.environ.get("ANPR_LISTEN_PORT", "4004"))
+
+
+def start_anpr_listener():
+    """ANPR cameras push their reads here (Hikvision "HTTP Listening"):
+    POST http://<server>:4004/anpr/<YOLO_INGEST_TOKEN>."""
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers.get("content-length") or 0))
+            if self.path.split("?")[0].rstrip("/") != f"/anpr/{TOKEN}":
+                self.send_response(404)
+                self.end_headers()
+                return
+            try:
+                anpr.handle_push(body, self.headers.get("content-type") or "", self.client_address[0])
+            except Exception as e:  # noqa: BLE001
+                LOG.warning("ANPR push: %s", e)
+            self.send_response(200)
+            self.send_header("content-length", "0")
+            self.end_headers()
+
+        def log_message(self, *a):
+            pass
+
+    srv = ThreadingHTTPServer((ANPR_LISTEN_HOST, ANPR_LISTEN_PORT), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True, name="anpr-http").start()
+    LOG.info("ANPR listener on %s:%d", ANPR_LISTEN_HOST, ANPR_LISTEN_PORT)
+    return srv
 
 
 ACTIONS_HOST = os.environ.get("YOLO_ACTIONS_HOST", "127.0.0.1")
@@ -324,7 +372,7 @@ async def daily_report_loop():
 
 
 async def main():
-    global loop_ref, event_queue, model, detector, responder
+    global loop_ref, event_queue, model, detector, responder, anpr
     loop_ref = asyncio.get_running_loop()
     event_queue = asyncio.Queue()
 
@@ -338,6 +386,9 @@ async def main():
     detector.start()
     responder = Responder(detector, fetch_audio=fetch_audio, notify=push_factory())
     start_actions_server()
+    anpr = AnprManager(post_plate, push_factory(), save_snapshot, clips_dir=str(CLIPS_DIR))
+    anpr.start()
+    start_anpr_listener()
 
     asyncio.create_task(broadcaster())
     asyncio.create_task(reload_loop())

@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { DETECTION_STATUSES, STATUS_LABEL, isDetectionStatus, type DetectionStatus } from "@/lib/detection-rules";
+import { DETECTION_STATUSES, STATUS_LABEL, isDetectionStatus, type DetectionStatus, detectionText } from "@/lib/detection-rules";
 import { SNAPSHOTS_DIR, CLIPS_DIR, baseName, safeFile } from "@/lib/media";
 import { stat } from "fs/promises";
 
@@ -49,12 +49,12 @@ export async function eventEmail(d: ReportDetection) {
     ["Client", d.camera.site.client.name],
     ["Obiectiv", `${d.camera.site.code} · ${d.camera.site.name}`],
     ["Cameră", d.camera.name],
-    ["Detecție", `${d.label} (încredere ${d.confidence.toFixed(2)})${d.verified ? ", verificată AI" : ""}`],
+    ["Detecție", `${detectionText(d.label, d.detail)} (încredere ${d.confidence.toFixed(2)})${d.verified ? ", verificată AI" : ""}`],
     ["Decizie dispecer", STATUS_LABEL[status]],
     ...(d.note ? [["Notă", d.note] as [string, string]] : []),
     ...(d.handledBy ? [["Preluat de", `${d.handledBy.name}${d.handledAt ? `, ${fmt(d.handledAt)}` : ""}`] as [string, string]] : []),
   ];
-  const subject = `Eveniment ${d.camera.site.code} · ${d.camera.name} · ${d.label} · ${STATUS_LABEL[status]}`;
+  const subject = `Eveniment ${d.camera.site.code} · ${d.camera.name} · ${detectionText(d.label, d.detail)} · ${STATUS_LABEL[status]}`;
   const text = rows.map(([k, v]) => `${k}: ${v}`).join("\n") + (link ? `\n\nRaport: ${link}` : "");
   const html = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#111">
 <h2 style="margin:0 0 12px">Raport eveniment</h2>
@@ -95,7 +95,7 @@ export async function dailySummary(orgId: string, day: Date) {
   const subject = `Raport zilnic evenimente AI · ${dayLabel} · ${total} evenimente`;
   const summary = DETECTION_STATUSES.map((s) => `${STATUS_LABEL[s]}: ${counts[s]}`).join(" · ");
   const text = `${org?.name ?? ""} — ${dayLabel}\nTotal: ${total} · ${summary}\n\n` +
-    rows.map((r) => `${fmt(r.createdAt)}  ${r.camera.site.code} ${r.camera.name}  ${r.label}  ${STATUS_LABEL[isDetectionStatus(r.status) ? r.status : "NEW"]}${r.note ? ` — ${r.note}` : ""}`).join("\n") +
+    rows.map((r) => `${fmt(r.createdAt)}  ${r.camera.site.code} ${r.camera.name}  ${detectionText(r.label, r.detail)}  ${STATUS_LABEL[isDetectionStatus(r.status) ? r.status : "NEW"]}${r.note ? ` — ${r.note}` : ""}`).join("\n") +
     (base ? `\n\nToate evenimentele: ${base}/detections?days=1` : "");
   const html = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#111">
 <h2 style="margin:0">Raport zilnic evenimente AI</h2>
@@ -106,7 +106,7 @@ ${rows.length ? `<h3 style="margin:16px 0 6px">Confirmate, escaladate și neprel
 <tr style="background:#f3f4f6"><th align="left">Ora</th><th align="left">Obiectiv</th><th align="left">Cameră</th><th align="left">Detecție</th><th align="left">Decizie</th><th align="left">Notă</th></tr>
 ${rows.map((r) => `<tr style="border-bottom:1px solid #eee">
 <td>${esc(fmt(r.createdAt))}</td><td>${esc(r.camera.site.code)} · ${esc(r.camera.site.name)}</td><td>${esc(r.camera.name)}</td>
-<td>${esc(r.label)}</td><td>${base ? `<a href="${esc(`${base}/detections/${r.id}/report`)}">` : ""}${esc(STATUS_LABEL[isDetectionStatus(r.status) ? r.status : "NEW"])}${base ? "</a>" : ""}</td>
+<td>${esc(detectionText(r.label, r.detail))}</td><td>${base ? `<a href="${esc(`${base}/detections/${r.id}/report`)}">` : ""}${esc(STATUS_LABEL[isDetectionStatus(r.status) ? r.status : "NEW"])}${base ? "</a>" : ""}</td>
 <td>${esc(r.note)}${r.handledBy ? ` <span style="color:#777">(${esc(r.handledBy.name)})</span>` : ""}</td></tr>`).join("")}
 </table>` : "<p>Niciun eveniment confirmat sau nepreluat.</p>"}
 ${base ? `<p><a href="${esc(base)}/detections?days=1">Toate evenimentele</a></p>` : ""}

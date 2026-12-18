@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getOrgId } from "@/lib/session";
 import { normalizeSchedule, normalizeZones } from "@/lib/detection-rules";
 import { isVendor, normalizeAlertActions } from "@/lib/alert-actions";
+import { ANPR_ALERTS, ANPR_MODES } from "@/lib/plates";
 
 export async function GET(
   _request: NextRequest,
@@ -51,6 +52,12 @@ export async function PATCH(
         if (body.vendor && !isVendor(body.vendor)) throw new Error("producător necunoscut");
         device = { ...device, vendor: body.vendor || null };
       }
+      if (body.anprMode !== undefined && !(ANPR_MODES as readonly string[]).includes(body.anprMode)) {
+        throw new Error("mod ANPR invalid");
+      }
+      if (body.anprAlert !== undefined && !(ANPR_ALERTS as readonly string[]).includes(body.anprAlert)) {
+        throw new Error("regulă ANPR invalidă");
+      }
       for (const [key, max] of [["httpPort", 65535], ["ptzChannel", 64]] as const) {
         if (body[key] === undefined) continue;
         const v = body[key] === null || body[key] === "" ? null : Number(body[key]);
@@ -86,6 +93,8 @@ export async function PATCH(
         ...(schedule !== undefined && { armSchedule: schedule }),
         ...(actions !== undefined && { alertActions: actions }),
         ...device,
+        ...(body.anprMode !== undefined && { anprMode: body.anprMode }),
+        ...(body.anprAlert !== undefined && { anprAlert: body.anprAlert }),
       },
     });
     return NextResponse.json(camera);

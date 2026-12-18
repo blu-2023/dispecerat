@@ -8,3 +8,5 @@ numpy>=1.26
 requests>=2.31
 websockets>=12
 python-dotenv>=1.0
+# Licence plates (ANPR). On the GPU server also: pip install onnxruntime-gpu
+fast-alpr[onnx]>=0.4
