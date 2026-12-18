@@ -380,6 +380,23 @@ Netestat pe camere termice reale. Pentru alte mărci decât Hikvision: alarma ca
 
 După merge: `npx prisma db push` și repornirea worker-ului.
 
+## Obiective live
+
+Pagina **Obiective live** (`/overview`): câte o casetă pe obiectiv, actualizată la 10 s, cu problemele primele.
+
+- **Roșu (ALARMĂ)**: alertă nepreluată în ultimele 24 h, sesizare deschisă sau echipaj trimis.
+- **Galben (DEFECT)**: camere fără video sau acoperite.
+- **Verde (OK)**: restul.
+- Pe casetă:
+  - starea centralei (armat / dezarmat / necunoscut);
+  - camere online din total;
+  - alarme de centrală în ultimele 24 h;
+  - ultima alertă nepreluată;
+  - sesizări deschise;
+  - echipajul pe drum sau la obiectiv (și de cât timp);
+  - linkuri spre alerte, planul obiectivului și indicatori.
+- Căutare după cod / nume / client și „doar probleme”, pentru zeci de stații.
+
 ## Tokens & securitate
 
 `.env` are:
