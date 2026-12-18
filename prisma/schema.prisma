@@ -193,6 +193,13 @@ model Camera {
   // AI alerts only while the site's alarm panel is armed (staff on site
   // disarm it); unknown panel state = armed. Combined with armSchedule.
   followPanel    Boolean  @default(false)
+  // Thermal camera: off | white (white-hot) | black (black-hot). The AI
+  // prepares the picture and lowers its thresholds (yolo-worker/thermal.py).
+  thermal        String   @default("off")
+  // Temperature alarm: limit in °C for the hottest measured point (polled over
+  // ISAPI, Hikvision); null = off. thermalChannel: the thermal channel (2 on bi-spectrum).
+  tempLimit      Float?
+  thermalChannel Int?
   // Loitering / line crossing / abandoned objects, JSON (see yolo-worker/tracking.py):
   //   { "intrusion": true, "loiter": { "seconds": 30 } | null,
   //     "lines": [{ "name", "a": [x, y], "b": [x, y], "direction": "both|forward|backward" }],

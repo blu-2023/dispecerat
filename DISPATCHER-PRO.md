@@ -364,6 +364,22 @@ Alarmele de la centrale (SEKA / Contact ID) și de la controlul accesului aduc c
 
 După merge: `npx prisma db push` (AlarmLink, AccessEvent; Site.armState…; Camera.followPanel). Repornește worker-ul AI (endpoint nou `/alert`).
 
+## Camere termice
+
+Pe pagina camerei, secțiunea „Cameră termică”:
+
+- **Imagine termică** (alb = cald / negru = cald). Înainte de YOLO, worker-ul face imaginea gri și contrastată, iar negru-cald e inversat. Pragurile de încredere scad cu `THERMAL_CONF_SCALE` (implicit 0,75), pentru că pe termic oamenii și mașinile seamănă mai puțin cu pozele din care a învățat modelul. Zonele, programul, regulile fine și verificarea pe 8 s rămân la fel.
+- **Alarmă peste X °C**. Worker-ul citește la `TEMP_POLL_SECONDS` (10 s) cel mai cald punct din regulile de măsurare ale camerei. Endpoint: Hikvision termografic, ISAPI `/ISAPI/Thermal/channels/<canal>/thermometry/1/rulesTemperatureInfo`; canalul termic e de obicei 2. Peste limită vine alerta „Alarmă de temperatură”, cu poză și clip, cel mult o dată la `TEMP_REPEAT_SECONDS` (300 s).
+- **Evenimente trimise de cameră**. Hikvision „HTTP Listening” către `http://<server AI>:4004/event/<YOLO_INGEST_TOKEN>`:
+  - alarma de temperatură (TMA) și prealarma (TMPA) → „Alarmă de temperatură”;
+  - detecția de foc / fum → „Foc / fum detectat”.
+  - Camera e găsită după IP.
+- Procedură standard nouă: „Foc sau temperatură peste limită” (ISU, ENGIE, echipaj la distanță).
+
+Netestat pe camere termice reale. Pentru alte mărci decât Hikvision: alarma camerei pe o intrare a centralei (legată de cameră) sau prin push.
+
+După merge: `npx prisma db push` și repornirea worker-ului.
+
 ## Tokens & securitate
 
 `.env` are:

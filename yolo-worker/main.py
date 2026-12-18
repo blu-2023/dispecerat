@@ -54,6 +54,7 @@ from health import HealthMonitor
 from responder import Responder
 from anpr import AnprManager
 from notify import TelegramNotifier
+from thermal import TemperatureMonitor
 
 LOG = logging.getLogger("yolo")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -97,6 +98,7 @@ detector: "Detector" = None
 responder: "Responder" = None
 anpr: "AnprManager" = None
 notifier: "TelegramNotifier" = None
+thermal: "TemperatureMonitor" = None
 model = None
 
 
@@ -251,10 +253,12 @@ def apply_cameras(cams: list) -> None:
     responder.set_cameras(cams)
     if is_leader:
         anpr.set_cameras(cams)
+        thermal.set_cameras(cams)
         notifier.set_config(load_notify_config(), cams)
         detector.set_cameras(detection_cameras(cams))
     else:  # standby: read nothing, answer no Telegram buttons
         anpr.set_cameras([])
+        thermal.set_cameras([])
         notifier.set_config({"telegram": []}, cams)
         detector.set_cameras([])
 
@@ -334,20 +338,23 @@ ANPR_LISTEN_PORT = int(os.environ.get("ANPR_LISTEN_PORT", "4004"))
 
 def start_anpr_listener():
     """ANPR cameras push their reads here (Hikvision "HTTP Listening"):
-    POST http://<server>:4004/anpr/<YOLO_INGEST_TOKEN>."""
+    POST http://<server>:4004/anpr/<YOLO_INGEST_TOKEN>.
+    Thermal cameras push temperature / fire events to /event/<YOLO_INGEST_TOKEN>."""
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
             body = self.rfile.read(int(self.headers.get("content-length") or 0))
-            if self.path.split("?")[0].rstrip("/") != f"/anpr/{TOKEN}":
+            path = self.path.split("?")[0].rstrip("/")
+            if path not in (f"/anpr/{TOKEN}", f"/event/{TOKEN}"):
                 self.send_response(404)
                 self.end_headers()
                 return
             try:
-                anpr.handle_push(body, self.headers.get("content-type") or "", self.client_address[0])
+                target = anpr if path.startswith("/anpr/") else thermal
+                target.handle_push(body, self.headers.get("content-type") or "", self.client_address[0])
             except Exception as e:  # noqa: BLE001
-                LOG.warning("ANPR push: %s", e)
+                LOG.warning("camera push %s: %s", path.split("/")[1], e)
             self.send_response(200)
             self.send_header("content-length", "0")
             self.end_headers()
@@ -365,14 +372,14 @@ ACTIONS_HOST = os.environ.get("YOLO_ACTIONS_HOST", "0.0.0.0" if os.environ.get("
 ACTIONS_PORT = int(os.environ.get("YOLO_ACTIONS_PORT", "4003"))
 
 
-EXTERNAL_LABELS = {"alarm", "access"}
+EXTERNAL_LABELS = {"alarm", "access", "fire", "temperature"}
 
 
 def external_alert(body: dict) -> dict:
     cam_id = str(body.get("cameraId") or "")
     label = str(body.get("label") or "")
     if not cam_id or label not in EXTERNAL_LABELS:
-        raise ValueError("cameraId and label (alarm | access) required")
+        raise ValueError("cameraId and label (alarm | access | fire | temperature) required")
     snap, clip = detector.capture(cam_id) if detector is not None else (None, None)
     ev = {"cameraId": cam_id, "label": label, "detail": str(body.get("detail") or "")[:200],
           "confidence": 1.0, "ts": datetime.now(timezone.utc).isoformat(),
@@ -501,7 +508,7 @@ async def daily_report_loop():
 
 
 async def main():
-    global loop_ref, event_queue, model, detector, responder, anpr, notifier
+    global loop_ref, event_queue, model, detector, responder, anpr, notifier, thermal
     loop_ref = asyncio.get_running_loop()
     event_queue = asyncio.Queue()
 
@@ -518,6 +525,9 @@ async def main():
     notifier = TelegramNotifier(decide_from_phone)
     anpr = AnprManager(post_plate, push_factory(), save_snapshot, clips_dir=str(CLIPS_DIR))
     anpr.start()
+    thermal = TemperatureMonitor(
+        lambda cam_id, label, detail: external_alert({"cameraId": cam_id, "label": label, "detail": detail}))
+    thermal.start()
     start_anpr_listener()
 
     asyncio.create_task(broadcaster())

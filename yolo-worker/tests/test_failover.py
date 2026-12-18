@@ -20,7 +20,8 @@ class Rec:
 
 
 def setup(monkeypatch):
-    det, anpr, resp, notif = Rec(), Rec(), Rec(), Rec()
+    det, anpr, resp, notif, thermal = Rec(), Rec(), Rec(), Rec(), Rec()
+    monkeypatch.setattr(main, "thermal", thermal)
     monkeypatch.setattr(main, "detector", det)
     monkeypatch.setattr(main, "anpr", anpr)
     monkeypatch.setattr(main, "responder", resp)
