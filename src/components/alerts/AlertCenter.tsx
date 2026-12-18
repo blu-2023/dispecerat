@@ -37,6 +37,7 @@ type Alert = DetectionEvent & {
   id: string;
   cameraName?: string;
   siteName?: string;
+  mapHref?: string;
   receivedAt: number;
   decision?: Decision;
 };
@@ -48,7 +49,7 @@ function alertTitle(label?: string) {
   return "Persoană detectată";
 }
 
-type CameraInfo = { id: string; name: string; site?: { name: string; code: string } };
+type CameraInfo = { id: string; name: string; site?: { id: string; name: string; code: string; mapImage?: string | null } };
 
 const HISTORY_LIMIT = 20;
 const TOAST_DURATION_MS = 8000;
@@ -129,6 +130,7 @@ export default function AlertCenter() {
         id: `${ev.cameraId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         cameraName: cam?.name,
         siteName: cam?.site ? `${cam.site.code} · ${cam.site.name}` : undefined,
+        mapHref: cam?.site?.mapImage ? `/sites/${cam.site.id}/map` : undefined,
         receivedAt: Date.now(),
       };
       setAlerts(prev => [alert, ...prev].slice(0, HISTORY_LIMIT));
@@ -208,7 +210,12 @@ export default function AlertCenter() {
                 <button onClick={dismissToast} className="text-red-300 hover:text-white"><X className="w-4 h-4" /></button>
               </div>
               <div className="font-semibold text-white truncate">{toast.cameraName || toast.cameraId}</div>
-              {toast.siteName && <div className="text-xs text-red-200/80 truncate">{toast.siteName}</div>}
+              {toast.siteName && (
+                <div className="text-xs text-red-200/80 truncate">
+                  {toast.siteName}
+                  {toast.mapHref && <Link href={toast.mapHref} className="ml-1.5 underline">hartă</Link>}
+                </div>
+              )}
               <div className="text-[11px] text-red-300/80 mt-0.5">
                 conf {(toast.confidence ?? 0).toFixed(2)} · {new Date(toast.receivedAt).toLocaleTimeString("ro-RO")}
               </div>

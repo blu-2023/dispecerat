@@ -108,6 +108,8 @@ model Site {
   vpnUsername         String?
   vpnNotes           String?
   monitoringSchedule String?
+  // Site plan image (file name in MAPS_DIR) for the live map.
+  mapImage           String?
   services           String?
   notes              String?
   sekaAccountCode    String?  // cod cont SEKA pentru mapare automată alarme
@@ -151,6 +153,9 @@ model Camera {
   //   [{ "name": "Poartă", "points": [[x, y], ...] }]  (x, y in 0..1)
   // A detection counts only if the bottom-centre of its box (where the
   // person/vehicle touches the ground) is inside a zone. Null/empty = whole image.
+  // Position on the site plan, 0..1 of the image. Null = not placed.
+  mapX           Float?
+  mapY           Float?
   detectionZones String?
   // When detection is armed, JSON (server's local time):
   //   [{ "days": [1,2,3,4,5], "start": "18:00", "end": "07:00" }]  (1 = Monday)
