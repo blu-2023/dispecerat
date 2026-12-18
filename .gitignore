@@ -58,3 +58,7 @@ dev.db-journal
 /stream-proxy/*.log
 /public/downloads/dispecerat-xp-kit.zip
 /public/downloads/sempral-sync-kit.zip
+
+# Python caches
+__pycache__/
+.pytest_cache/

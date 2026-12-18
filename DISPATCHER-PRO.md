@@ -77,22 +77,41 @@ Fiecare display primește o fereastră fullscreen care arată camerele cu `monit
 
 ## YOLO worker — comportament
 
-- Auto-detect GPU: dacă există `cuda:0`, îl folosește; altfel CPU + warning.
-- **Motion gating**: scena statică nu invocă inferența — economie majoră CPU.
-- **Sampling**: 1 frame/cameră la fiecare `YOLO_SAMPLE_SECONDS` (default 1.5s).
-- **Cooldown alertă**: după o detecție, aceeași cameră tace `YOLO_COOLDOWN_SECONDS` (8s).
-- **Confidence prag**: `YOLO_CONFIDENCE` (0.45 default).
-- **Snapshot** salvat la `yolo-worker/snapshots/` la fiecare detecție.
-- **Reload camere** la 60s — adaugă/scoate camere live fără restart.
+Detecția rulează **doar pe server**, pe placa lui video. PC-urile nu mai primesc
+video de la server: își iau camerele direct, iar de la server primesc doar alertele
+(WebSocket `:4002`).
 
-### Capacitate realistă (CPU vs GPU)
+- **Substream, doar cadre cheie**: worker-ul citește substream-ul fiecărei camere
+  (Hikvision `…01` → `…02`, Dahua `subtype=1`, Axis `resolution=640x360`) cu PyAV și
+  decodează **doar cadrele cheie** (de obicei 1 la 1–2 s). Astfel sute de camere
+  costă foarte puțin CPU. Dacă substream-ul nu merge, revine la URL-ul configurat.
+- **Motion gating**: YOLO rulează doar când cadrul diferă de cel precedent.
+- **Loturi pe GPU**: cadrele cu mișcare de la toate camerele sunt analizate împreună,
+  câte `YOLO_BATCH_SIZE` (16) odată, cu FP16 pe CUDA.
+- **Verificare** (ca înainte): după `YOLO_REQUIRED_HITS` detecții la rând, camera e
+  urmărită `YOLO_VERIFY_SECONDS` (8 s), pe `YOLO_VERIFY_FRAMES` (12) cadre, și alerta
+  pleacă doar dacă majoritatea confirmă. Acum folosește aceeași conexiune
+  (decodare completă temporar), fără a deschide încă o sesiune RTSP și fără coadă.
+- **Cooldown alertă**: `YOLO_COOLDOWN_SECONDS` (8 s) per cameră.
+- **Snapshot** salvat la `yolo-worker/snapshots/` la fiecare alertă.
+- **Reload camere** la 60 s; dacă serverul web nu răspunde, camerele care rulează rămân pornite.
+- La fiecare minut, în log: `stats: cameras=… connected=… inferences/s=… avg_batch=…`.
 
-| Mediu | YOLOv8n | Camere simultane realiste |
+Setări noi: `YOLO_BATCH_SIZE` (16), `YOLO_IMGSZ` (640), `YOLO_FRAME_WIDTH` (640),
+`YOLO_USE_SUBSTREAM` (1), `YOLO_HWACCEL` (gol = CPU; `cuda` = decodare pe NVDEC),
+`YOLO_MAX_VERIFYING` (32).
+
+Instalare pe server (GPU NVIDIA): instalează întâi `torch` cu CUDA de pe pytorch.org, apoi
+`pip install -r yolo-worker/requirements.txt`. Teste: `cd yolo-worker && python -m pytest tests`.
+
+### Capacitate estimată
+
+| Mediu | YOLOv8n | Camere realiste |
 |---|---|---|
-| CPU Intel Sky Lake (acest server) | ~80-150ms/inferență | **4-8** cu motion gating |
-| NVIDIA A5000 24GB | ~3-5ms/inferență | **20-40+** |
+| CPU Intel Sky Lake | ~80-150 ms/inferență | 4-8 |
+| NVIDIA A5000 24GB, loturi de 16 | ~1 ms/cadru | sute; limita practică e rețeaua și numărul de conexiuni RTSP |
 
-Când rezolvi hardware A5000, worker-ul detectează singur și trece pe GPU.
+Estimările pentru GPU nu sunt încă măsurate pe serverul real: urmărește linia `stats` din log.
 
 ## Tokens & securitate
 
