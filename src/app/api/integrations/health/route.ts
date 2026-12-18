@@ -32,9 +32,10 @@ export async function POST(request: NextRequest) {
       data: { cameraId: e.cameraId, status: e.status, reason: String(e.reason || e.status), message: e.message ? String(e.message).slice(0, 200) : null },
     }),
   );
+  const workerName = typeof body?.worker?.name === "string" && body.worker.name ? body.worker.name.slice(0, 80) : "yolo-worker";
   const worker = prisma.systemNode.upsert({
-    where: { kind_name: { kind: "worker", name: "yolo-worker" } },
-    create: { kind: "worker", name: "yolo-worker", lastSeen: new Date(), info: JSON.stringify(body?.worker ?? {}) },
+    where: { kind_name: { kind: "worker", name: workerName } },
+    create: { kind: "worker", name: workerName, lastSeen: new Date(), info: JSON.stringify(body?.worker ?? {}) },
     update: { lastSeen: new Date(), info: JSON.stringify(body?.worker ?? {}) },
   });
   await prisma.$transaction([...ops, ...events, worker]);

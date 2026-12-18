@@ -23,6 +23,7 @@ import { Bell, BellOff, Volume2, VolumeX, X } from "lucide-react";
 import Link from "next/link";
 import DecisionButtons, { STATUS_BADGE, type Decision } from "./DecisionButtons";
 import ResponseButtons from "./ResponseButtons";
+import { workerWsUrl } from "@/lib/worker-ws";
 import { STATUS_LABEL } from "@/lib/detection-rules";
 
 type DetectionEvent = {
@@ -116,11 +117,11 @@ export default function AlertCenter() {
     let stop = false;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
-    function connect() {
+    async function connect() {
       if (stop) return;
-      const host = typeof window !== "undefined" ? window.location.hostname : "localhost";
-      const port = Number(process.env.NEXT_PUBLIC_YOLO_WS_PORT || 4002);
-      try { ws = new WebSocket(`ws://${host}:${port}`); }
+      const url = await workerWsUrl();
+      if (stop) return;
+      try { ws = new WebSocket(url); }
       catch { reconnectTimer = setTimeout(connect, 3000); return; }
       ws.onopen = () => setConnected(true);
       ws.onclose = () => { setConnected(false); if (!stop) reconnectTimer = setTimeout(connect, 3000); };

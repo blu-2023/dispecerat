@@ -18,6 +18,7 @@ Per cameră (dintre cele cu yoloEnabled=true):
 Reload periodic al listei de camere (la 60s) — pickup pentru camere noi.
 """
 import os
+import socket
 import json
 import time
 import asyncio
@@ -208,15 +209,76 @@ async def broadcaster():
                 pass
 
 
+# -- primary / standby ----------------------------------------------------------
+# Several workers can run (e.g. a second GPU server); only the one holding the
+# lease from the web app reads cameras and raises alerts. If it stops, a
+# standby takes over within WORKER_LEASE_SECONDS (30 s); a primary that comes
+# back takes the work back.
+WORKER_NAME = os.environ.get("WORKER_NAME") or socket.gethostname()
+WORKER_ROLE = "standby" if os.environ.get("WORKER_ROLE", "primary").lower() == "standby" else "primary"
+# Address other machines use to reach this worker (consoles' WebSocket, the
+# web app's PTZ / talk-down buttons). Empty = same machine as the web app.
+WORKER_PUBLIC_HOST = os.environ.get("WORKER_PUBLIC_HOST", "")
+LEASE_EVERY = float(os.environ.get("WORKER_LEASE_CHECK_SECONDS", "10"))
+is_leader = False
+last_cams: list | None = None
+
+
+def lease_payload() -> dict:
+    p = {"name": WORKER_NAME, "role": WORKER_ROLE, "info": {"device": DEVICE}}
+    if WORKER_PUBLIC_HOST:
+        p["wsUrl"] = f"ws://{WORKER_PUBLIC_HOST}:{WS_PORT}"
+        p["actionsUrl"] = f"http://{WORKER_PUBLIC_HOST}:{ACTIONS_PORT}"
+    return p
+
+
+def ask_lease() -> bool | None:
+    """True / False = leader or not; None = web app unreachable (keep the current state)."""
+    try:
+        r = requests.post(f"{WEB}/api/integrations/worker-lease", json=lease_payload(),
+                          headers={"x-yolo-token": TOKEN}, timeout=5)
+        if r.status_code == 404:  # older web app without failover: run as before
+            return True
+        if r.ok:
+            return bool(r.json().get("leader"))
+        LOG.warning("lease: HTTP %s", r.status_code)
+    except Exception as e:  # noqa: BLE001
+        LOG.warning("lease: %s", e)
+    return None
+
+
+def apply_cameras(cams: list) -> None:
+    responder.set_cameras(cams)
+    if is_leader:
+        anpr.set_cameras(cams)
+        notifier.set_config(load_notify_config(), cams)
+        detector.set_cameras(detection_cameras(cams))
+    else:  # standby: read nothing, answer no Telegram buttons
+        anpr.set_cameras([])
+        notifier.set_config({"telegram": []}, cams)
+        detector.set_cameras([])
+
+
+async def lease_loop():
+    global is_leader
+    while True:
+        leader = await asyncio.to_thread(ask_lease)
+        if leader is not None and leader != is_leader:
+            is_leader = leader
+            LOG.warning("%s is now %s", WORKER_NAME, "ACTIVE (running detection)" if leader else "STANDBY")
+            if last_cams is not None:
+                await asyncio.to_thread(apply_cameras, last_cams)
+        await asyncio.sleep(LEASE_EVERY)
+
+
 async def reload_loop():
     """Periodically reload cameras; the detector starts/stops their readers."""
+    global last_cams
     while True:
         cams = await asyncio.to_thread(load_cameras)
         if cams is not None:
-            responder.set_cameras(cams)
-            anpr.set_cameras(cams)
-            notifier.set_config(await asyncio.to_thread(load_notify_config), cams)
-            detector.set_cameras(detection_cameras(cams))
+            last_cams = cams
+            await asyncio.to_thread(apply_cameras, cams)
         await asyncio.sleep(60)
 
 
@@ -299,7 +361,7 @@ def start_anpr_listener():
     return srv
 
 
-ACTIONS_HOST = os.environ.get("YOLO_ACTIONS_HOST", "127.0.0.1")
+ACTIONS_HOST = os.environ.get("YOLO_ACTIONS_HOST", "0.0.0.0" if os.environ.get("WORKER_PUBLIC_HOST") else "127.0.0.1")
 ACTIONS_PORT = int(os.environ.get("YOLO_ACTIONS_PORT", "4003"))
 
 
@@ -363,7 +425,10 @@ async def health_loop():
         now = time.time()
         if changes or now - last_report >= HEALTH_REPORT_EVERY:
             last_report = now
-            payload = {"cameras": monitor.report(), "changes": changes, "worker": {"device": DEVICE}}
+            if not is_leader:
+                continue
+            payload = {"cameras": monitor.report(), "changes": changes,
+                       "worker": {"device": DEVICE, "name": WORKER_NAME, "role": WORKER_ROLE}}
             try:
                 await asyncio.to_thread(requests.post, f"{WEB}/api/integrations/health", json=payload,
                                         headers={"x-yolo-token": TOKEN}, timeout=5)
@@ -391,6 +456,9 @@ async def daily_report_loop():
         if nxt <= now:
             nxt += timedelta(days=1)
         await asyncio.sleep((nxt - now).total_seconds())
+        if not is_leader:
+            await asyncio.sleep(61)
+            continue
         try:
             r = await asyncio.to_thread(
                 requests.post, f"{WEB}/api/reports/daily", headers={"x-yolo-token": TOKEN}, timeout=60)
@@ -421,6 +489,7 @@ async def main():
     start_anpr_listener()
 
     asyncio.create_task(broadcaster())
+    asyncio.create_task(lease_loop())
     asyncio.create_task(reload_loop())
     asyncio.create_task(daily_report_loop())
     asyncio.create_task(health_loop())

@@ -151,33 +151,97 @@ const os = require("os");
 const HEARTBEAT_MS = Number(process.env.PC_HEARTBEAT_MS || 30000);
 const LOCAL_PROXY_HEALTH = process.env.LOCAL_PROXY_HEALTH || "http://127.0.0.1:4011/healthz";
 
+// While the server doesn't answer (3 heartbeats in a row) or no AI server
+// runs detection, the cameras of the walls open here are recorded locally.
+const { LocalRecorder } = require("./recorder");
+const RECORD_WHEN_NO_AI = process.env.RECORD_WHEN_NO_AI !== "0";
+let recorder = null;
+let failures = 0;
+let okInRow = 0;
+
+function getRecorder() {
+  if (!recorder) {
+    recorder = new LocalRecorder({
+      dir: process.env.RECORD_DIR || path.join(app.getPath("userData"), "inregistrari"),
+      keepHours: Number(process.env.RECORD_KEEP_HOURS || 24),
+      maxGB: Number(process.env.RECORD_MAX_GB || 50),
+      substream: process.env.RECORD_STREAM !== "main",
+    });
+  }
+  return recorder;
+}
+
+function notify(title, body, onClick) {
+  try {
+    const { Notification } = require("electron");
+    if (!Notification.isSupported()) return;
+    const n = new Notification({ title, body });
+    if (onClick) n.on("click", onClick);
+    n.show();
+  } catch {}
+}
+
+function updateLocalRecording(serverOk, detectionRuns) {
+  const rec = getRecorder();
+  const down = !serverOk ? failures >= 3 : (RECORD_WHEN_NO_AI && detectionRuns === false);
+  if (down && !rec.active) {
+    const n = rec.start();
+    notify("Dispecerat: înregistrare locală pornită",
+      `${serverOk ? "Niciun server AI activ" : "Serverul nu răspunde"} — înregistrez ${n} camere pe acest PC.`,
+      () => shell.openPath(rec.dir));
+  } else if (!down && rec.active && okInRow >= 2) {
+    rec.stop();
+    notify("Dispecerat: serverul a revenit", "Înregistrarea locală s-a oprit. Fișierele rămân în folderul de înregistrări.",
+      () => shell.openPath(rec.dir));
+  }
+}
+
 async function sendHeartbeat() {
   let proxyStreams = null;
   try {
     const r = await fetch(LOCAL_PROXY_HEALTH, { signal: AbortSignal.timeout(2000) });
     if (r.ok) proxyStreams = (await r.json()).active ?? null;
   } catch {}
+  const rec = getRecorder();
+  const walls = [...new Set([...wallWindows.keys()].map(k => k.split(":")[0]))];
   const body = {
     name: os.hostname(),
     version: app.getVersion(),
     info: {
       displays: screen.getAllDisplays().length,
       wallWindows: wallWindows.size,
+      walls,
       proxyStreams,
+      localRecording: rec.active ? rec.procs.size : 0,
       platform: `${process.platform} ${os.release()}`,
     },
   };
+  let answer = null;
   try {
-    await fetch(`${WEB_URL}/api/integrations/pc-heartbeat`, {
+    const r = await fetch(`${WEB_URL}/api/integrations/pc-heartbeat`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-yolo-token": TOKEN },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(5000),
     });
+    if (r.ok) answer = await r.json();
   } catch {}
+  if (answer) {
+    failures = 0;
+    okInRow++;
+    // Only replace the cached list while walls are open, so closing the
+    // windows doesn't empty what to record.
+    if (walls.length && Array.isArray(answer.record)) rec.setCameras(answer.record);
+  } else {
+    failures++;
+    okInRow = 0;
+  }
+  updateLocalRecording(!!answer, answer?.detection);
 }
 
 app.whenReady().then(() => {
   sendHeartbeat();
   setInterval(sendHeartbeat, HEARTBEAT_MS);
 });
+
+app.on("before-quit", () => { try { recorder?.stop(); } catch {} });
