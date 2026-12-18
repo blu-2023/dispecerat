@@ -375,12 +375,13 @@ class Detector(threading.Thread):
                 continue
             st.last_seq = frame.seq
             st.last_sample = now
-            armed = is_armed(st.schedule, local)
+            armed = is_armed(st.schedule, local) and not (
+                st.cam.get("followPanel") and st.cam.get("siteArmState") == "DISARMED")
             if armed != st.armed:
                 st.armed = armed
                 st.last_gray = None  # don't compare with a frame from hours ago
                 st.consecutive_hits = 0
-                LOG.info("%s %s", st.id, "armed" if armed else "disarmed (outside schedule)")
+                LOG.info("%s %s", st.id, "armed" if armed else "disarmed (schedule / alarm panel)")
             if not armed:
                 continue
             gray = small_gray(frame.image)
@@ -449,6 +450,22 @@ class Detector(threading.Thread):
             self.push({"cameraId": st.id, "label": ev["kind"], "detail": ev["detail"], "confidence": 1.0,
                        "ts": now_iso(), "snapshotPath": snap, "clipPath": clip,
                        "verification": {"verified": True, "category": ev["kind"]}})
+
+    # -- events from outside (alarm panel, access control) ---------------------
+
+    def capture(self, cam_id: str) -> tuple[str | None, str | None]:
+        """Snapshot of the latest frame and a 30 s clip (with the pre-event
+        buffer) of a camera this worker reads; (None, None) otherwise."""
+        with self._lock:
+            st = self.states.get(cam_id)
+        if st is None:
+            return None, None
+        frame = st.reader.latest()
+        snap = self.save_snapshot(st.id, frame.image) if frame is not None else None
+        clip = None
+        if self.clips_dir:
+            clip = st.reader.start_clip(os.path.join(self.clips_dir, f"{st.id}-{int(time.time())}.mp4"))
+        return snap, clip
 
     # -- PTZ tracking ---------------------------------------------------------
 

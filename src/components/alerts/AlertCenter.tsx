@@ -53,6 +53,8 @@ function alertTitle(label?: string) {
   if (label === "loitering") return "Staționare suspectă";
   if (label === "line_crossing") return "Trecere linie";
   if (label === "abandoned") return "Obiect abandonat";
+  if (label === "alarm") return "Alarmă centrală";
+  if (label === "access") return "Control acces";
   if (label && VEHICLE_LABELS.has(label)) return "Vehicul detectat";
   return "Persoană detectată";
 }

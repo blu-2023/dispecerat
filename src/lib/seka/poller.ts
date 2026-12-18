@@ -3,6 +3,7 @@ import { parseContactId, getEventInfo, mapToIncidentType } from "./contact-id";
 import { PrismaClient } from "@/generated/prisma/client";
 import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
 import path from "path";
+import { afterSekaEvent } from "@/lib/alarm-bridge";
 
 const dbPath = path.resolve(process.cwd(), "dev.db");
 const adapter = new PrismaBetterSqlite3({ url: `file:${dbPath}` });
@@ -111,6 +112,9 @@ export async function processMessages(
         status: site ? "NEW" : "ERROR", // ERROR if no site mapping
       },
     });
+
+    // Armed state (open / close) and the camera alert for an alarm zone.
+    await afterSekaEvent(site, parsed, eventInfo).catch((e) => console.error("alarm bridge failed", e));
 
     // Auto-create incident for important events (not arm/disarm, test, etc.)
     if (

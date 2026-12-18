@@ -46,6 +46,7 @@ export default async function CameraEditPage({ params }: { params: Promise<{ id:
         cameraId={camera.id}
         initialZones={parseStored<DetectionZone[]>(camera.detectionZones) ?? []}
         initialSchedule={parseStored<ArmRange[]>(camera.armSchedule) ?? []}
+        initialFollowPanel={camera.followPanel}
         initialAdvanced={parseStored<AdvancedRules>(camera.advancedRules)}
         snapshotUrl={snapName ? `/api/snapshots/${encodeURIComponent(snapName)}` : null}
         proxyBase={process.env.NEXT_PUBLIC_STREAM_PROXY || ""}

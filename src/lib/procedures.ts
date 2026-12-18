@@ -11,6 +11,8 @@ export const EVENT_TYPES: { key: string; label: string }[] = [
   { key: "line_crossing", label: "Trecere linie" },
   { key: "abandoned", label: "Obiect abandonat" },
   { key: "motion", label: "Mișcare" },
+  { key: "alarm", label: "Alarmă centrală" },
+  { key: "access", label: "Control acces (ușă forțată…)" },
   { key: "offline", label: "Cameră fără video" },
   { key: "tamper", label: "Cameră acoperită / mutată" },
 ];
@@ -183,6 +185,18 @@ export const DEFAULT_PROCEDURES: { name: string; triggers: string; steps: Proced
       { text: "Derulează clipul: cine a lăsat obiectul și în ce direcție a plecat." },
       { text: "Nu trimite pe nimeni să atingă obiectul." },
       { text: "Anunță Poliția (112) dacă obiectul e suspect.", contactRole: "POLITIE" },
+      { text: "Anunță dispeceratul ENGIE.", contactRole: "ENGIE" },
+    ],
+  },
+  {
+    name: "Alarmă centrală / ușă forțată",
+    triggers: "alarm,access",
+    ackTargetS: 30, closeTargetS: 900,
+    steps: [
+      { text: "Verifică pe camera adusă în față și pe celelalte camere ale obiectivului." },
+      { text: "Verifică starea centralei (armat / dezarmat) și dacă e personal programat pe obiectiv." },
+      { text: "Trimite echipajul de intervenție.", contactRole: "ECHIPAJ" },
+      { text: "La efracție confirmată sau incendiu: 112.", contactRole: "POLITIE" },
       { text: "Anunță dispeceratul ENGIE.", contactRole: "ENGIE" },
     ],
   },

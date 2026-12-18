@@ -101,6 +101,7 @@ export async function PATCH(
         ...device,
         ...(body.anprMode !== undefined && { anprMode: body.anprMode }),
         ...(body.anprAlert !== undefined && { anprAlert: body.anprAlert }),
+        ...(typeof body.followPanel === "boolean" && { followPanel: body.followPanel }),
       },
     });
     return NextResponse.json(camera);

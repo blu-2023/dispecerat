@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { parseContactId, getEventInfo, mapToIncidentType } from "@/lib/seka/contact-id";
 import { logIncidentAction, ActionKind } from "@/lib/incident-log";
+import { afterSekaEvent } from "@/lib/alarm-bridge";
 
 // Token-protected push endpoint for the SEKA TCP listener sidecar.
 //
@@ -131,10 +132,17 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  // Armed state (open / close) and the camera alert for an alarm zone.
+  const bridge = await afterSekaEvent(site, parsed, info).catch((e) => {
+    console.error("alarm bridge failed", e);
+    return null;
+  });
+
   return NextResponse.json({
     ok: true,
     sekaEventId: sekaEvent.id,
     incidentId,
+    bridge,
     site: site ? { id: site.id, code: site.code, name: site.name } : null,
     event: { type: info.type, label: info.label, severity: info.severity },
   });
