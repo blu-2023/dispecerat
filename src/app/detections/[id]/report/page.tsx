@@ -5,6 +5,7 @@ import { loadDetectionForReport } from "@/lib/reports";
 import { clipUrl, snapshotUrl } from "@/lib/media";
 import { STATUS_LABEL, detectionText, isDetectionStatus } from "@/lib/detection-rules";
 import ReportActions, { ClipPlayer } from "./actions";
+import { doneSteps, fmtDuration, parseLog, secondsBetween } from "@/lib/procedures";
 
 export const dynamic = "force-dynamic";
 
@@ -28,8 +29,12 @@ export default async function EventReportPage({ params }: { params: Promise<{ id
     ["Decizie dispecer", STATUS_LABEL[status]],
     ["Notă", d.note || "—"],
     ["Preluat de", d.handledBy ? `${d.handledBy.name}${d.handledAt ? `, ${fmt(d.handledAt)}` : ""}` : "—"],
+    ["Timp de reacție", `preluat în ${fmtDuration(secondsBetween(d.createdAt, d.ackAt))} · decis în ${fmtDuration(secondsBetween(d.createdAt, d.handledAt))}`],
     ["ID eveniment", d.id],
   ];
+  const proc = parseLog(d.procedureLog);
+  const done = doneSteps(proc);
+  const missed = proc ? proc.steps.filter((_, i) => !done.has(i)) : [];
 
   return (
     <div className="min-h-screen bg-white text-black print:bg-white">
@@ -63,6 +68,27 @@ export default async function EventReportPage({ params }: { params: Promise<{ id
             ))}
           </tbody>
         </table>
+
+        {proc && (proc.log.length > 0 || proc.steps.length > 0) && (
+          <section className="text-sm">
+            <h2 className="mb-2 font-semibold">Desfășurare{proc.name ? ` — procedura „${proc.name}”` : ""}</h2>
+            <table className="w-full">
+              <tbody>
+                {proc.log.map((e, i) => (
+                  <tr key={i} className="border-b">
+                    <td className="w-24 py-1 pr-3 font-mono text-gray-600">{new Date(e.at).toLocaleTimeString("ro-RO", { timeZone: process.env.TZ || "Europe/Bucharest" })}</td>
+                    <td className="w-24 py-1 pr-3 text-gray-600">+{fmtDuration(secondsBetween(d.createdAt, new Date(e.at)))}</td>
+                    <td className="py-1">{e.kind === "undo" ? `Anulat: ${e.text}` : e.kind === "step" ? `✓ ${e.text}` : e.text}</td>
+                    <td className="py-1 pl-3 text-gray-600 whitespace-nowrap">{e.by ?? ""}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {missed.length > 0 && (
+              <p className="mt-2 text-xs text-gray-600">Pași nebifați: {missed.map(s => s.text).join(" · ")}</p>
+            )}
+          </section>
+        )}
 
         {snap ? (
           <figure>

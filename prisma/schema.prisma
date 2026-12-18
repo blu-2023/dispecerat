@@ -49,6 +49,8 @@ model Organization {
   tickets        Ticket[]
   plateEntries PlateEntry[]
   shiftHandovers ShiftHandover[]
+  procedures        Procedure[]
+  emergencyContacts EmergencyContact[]
 }
 
 model User {
@@ -135,6 +137,8 @@ model Site {
   wallPages    WallPageSite[]
   nvrs         Nvr[]
   tickets      Ticket[]
+  procedures        Procedure[]
+  emergencyContacts EmergencyContact[]
 }
 
 model Camera {
@@ -249,6 +253,13 @@ model CameraDetection {
   note        String?
   handledById String?
   handledAt   DateTime?
+  // When a dispatcher took the alert ("Preiau"): reaction time = ackAt - createdAt.
+  ackAt       DateTime?
+  ackById     String?
+  // Procedure followed for this alert, JSON (see src/lib/procedures.ts):
+  //   { procedureId, name, steps: [{ text, contactId? }],
+  //     log: [{ at, kind: "ack|step|undo|call", step?, text, by }] }
+  procedureLog String?
   createdAt   DateTime @default(now())
 
   camera    Camera @relation(fields: [cameraId], references: [id], onDelete: Cascade)
@@ -614,4 +625,48 @@ model WorkerLease {
   wsUrl      String?
   expiresAt  DateTime
   updatedAt  DateTime @updatedAt
+}
+
+// What the dispatcher must do for a type of event (SOP). Matched on the
+// alert's type; a procedure for the site wins over a general one.
+model Procedure {
+  id             String   @id @default(cuid())
+  organizationId String
+  // null = all sites
+  siteId         String?
+  name           String
+  // Event types, comma separated: person, vehicle, plate, loitering,
+  // line_crossing, abandoned, motion, offline, tamper; "*" = any.
+  triggers       String
+  // JSON: [{ "text": "Verifică pe camere…", "contactRole": "POLITIE" }]
+  steps          String
+  // Target times in seconds (0 = none): take the alert / finish it.
+  ackTargetS     Int      @default(60)
+  closeTargetS   Int      @default(600)
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  site         Site?        @relation(fields: [siteId], references: [id], onDelete: Cascade)
+}
+
+// Who the dispatcher calls: police, fire, ENGIE dispatch, intervention crew,
+// site manager. siteId null = for all sites.
+model EmergencyContact {
+  id             String   @id @default(cuid())
+  organizationId String
+  siteId         String?
+  // POLITIE | POMPIERI | AMBULANTA | ENGIE | ECHIPAJ | RESPONSABIL | ALTUL
+  role           String
+  name           String
+  phone          String
+  notes          String?
+  position       Int      @default(0)
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  site         Site?        @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, siteId])
 }
