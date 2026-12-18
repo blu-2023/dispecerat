@@ -25,6 +25,7 @@ export type SiteKpi = {
   undecided: number;
   ack: Stat;
   decide: Stat;
+  arrive: Stat; // crew sent → arrived, seconds
   ackOnTime: number | null; // share of taken alerts within the procedure target, 0..1
   cameras: number;
   downtimeMin: number; // camera-minutes without video / covered
@@ -107,7 +108,7 @@ export async function computeKpis(organizationId: string, from: Date, to: Date, 
   // availability counts only cameras that are on; alerts count from all
   const liveCams = (s: (typeof sites)[number]) => s.cameras.filter(c => c.enabled).map(c => c.id);
 
-  const [detections, healthEvents, lastBefore, alarms, incidents] = await Promise.all([
+  const [detections, healthEvents, lastBefore, alarms, dispatches, incidents] = await Promise.all([
     prisma.cameraDetection.findMany({
       where: { cameraId: { in: cameraIds }, createdAt: { gte: from, lt: to } },
       select: {
@@ -128,6 +129,10 @@ export async function computeKpis(organizationId: string, from: Date, to: Date, 
     prisma.sekaEvent.groupBy({
       by: ["siteId"], _count: true,
       where: { organizationId, siteId: { in: siteIds }, eventQualifier: "E", createdAt: { gte: from, lt: to } },
+    }),
+    prisma.dispatch.findMany({
+      where: { organizationId, siteId: { in: siteIds }, createdAt: { gte: from, lt: to }, arrivedAt: { not: null } },
+      select: { siteId: true, createdAt: true, arrivedAt: true },
     }),
     prisma.incident.groupBy({
       by: ["siteId"], _count: true,
@@ -177,14 +182,19 @@ export async function computeKpis(organizationId: string, from: Date, to: Date, 
     }
   }
 
+  const arriveBy = new Map<string, number[]>();
+  for (const d of dispatches) {
+    const s = secs(d.createdAt, d.arrivedAt)!;
+    for (const k of [d.siteId, "*"]) arriveBy.set(k, [...(arriveBy.get(k) ?? []), s]);
+  }
   const alarmBy = new Map(alarms.map(a => [a.siteId, a._count]));
   const incidentBy = new Map(incidents.map(i => [i.siteId, i._count]));
-  const finish = (a: Acc, cams: string[], alarmEvents: number, incidentsN: number) => {
+  const finish = (a: Acc, cams: string[], alarmEvents: number, incidentsN: number, arrive: number[]) => {
     const downtimeMin = cams.reduce((s, c) => s + (down.get(c) ?? 0), 0);
     const possible = cams.length * periodMin;
     return {
       alerts: a.alerts, confirmed: a.confirmed, falseAlarm: a.falseAlarm, escalated: a.escalated, undecided: a.undecided,
-      ack: stat(a.ack), decide: stat(a.decide),
+      ack: stat(a.ack), decide: stat(a.decide), arrive: stat(arrive),
       ackOnTime: a.withTarget ? a.onTime / a.withTarget : null,
       cameras: cams.length, downtimeMin,
       availability: possible ? Math.max(0, 1 - downtimeMin / possible) : null,
@@ -194,7 +204,7 @@ export async function computeKpis(organizationId: string, from: Date, to: Date, 
 
   const siteRows: SiteKpi[] = sites.map(s => ({
     siteId: s.id, code: s.code, name: s.name,
-    ...finish(perSite.get(s.id)!, liveCams(s), alarmBy.get(s.id) ?? 0, incidentBy.get(s.id) ?? 0),
+    ...finish(perSite.get(s.id)!, liveCams(s), alarmBy.get(s.id) ?? 0, incidentBy.get(s.id) ?? 0, arriveBy.get(s.id) ?? []),
   }));
 
   const byDay: { day: string; count: number }[] = [];
@@ -202,7 +212,7 @@ export async function computeKpis(organizationId: string, from: Date, to: Date, 
 
   return {
     from, to,
-    totals: finish(all, sites.flatMap(liveCams), alarms.reduce((s, a) => s + a._count, 0), incidents.reduce((s, i) => s + i._count, 0)),
+    totals: finish(all, sites.flatMap(liveCams), alarms.reduce((s, a) => s + a._count, 0), incidents.reduce((s, i) => s + i._count, 0), arriveBy.get("*") ?? []),
     sites: siteRows,
     byType: [...types].map(([type, v]) => ({ type, label: EVENT_TYPES.find(e => e.key === type)?.label ?? type, ...v })).sort((a, b) => b.count - a.count),
     byDay,
@@ -236,6 +246,7 @@ export function siteColumns(): { head: string; cell: (s: Omit<SiteKpi, "siteId" 
     { head: "Preluare (90%)", cell: s => dur(s.ack.p90) },
     { head: "În țintă", cell: s => pct(s.ackOnTime) },
     { head: "Decizie (mediană)", cell: s => dur(s.decide.median) },
+    { head: "Sosire echipaj (mediană)", cell: s => (s.arrive.n ? `${dur(s.arrive.median)} (${s.arrive.n})` : "—") },
     { head: "Disponibilitate camere", cell: s => pct(s.availability, 1) },
     { head: "Alarme centrală", cell: s => String(s.alarmEvents) },
     { head: "Sesizări", cell: s => String(s.incidents) },

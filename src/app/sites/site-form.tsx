@@ -22,6 +22,8 @@ export type SiteFormData = {
   monitoringSchedule?: string | null;
   services?: string | null;
   sekaAccountCode?: string | null;
+  lat?: number | null;
+  lng?: number | null;
   notes?: string | null;
 };
 
@@ -45,11 +47,19 @@ export default function SiteForm({
   const [services, setServices] = useState(initial?.services ?? "");
   const [sekaAccountCode, setSekaAccountCode] = useState(initial?.sekaAccountCode ?? "");
   const [notes, setNotes] = useState(initial?.notes ?? "");
+  const [gps, setGps] = useState(initial?.lat != null && initial?.lng != null ? `${initial.lat}, ${initial.lng}` : "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    // "44.4268, 26.1025" (as copied from Google Maps) or empty
+    let lat: number | null = null, lng: number | null = null;
+    if (gps.trim()) {
+      const m = gps.trim().match(/^(-?\d+(?:\.\d+)?)\s*[,; ]\s*(-?\d+(?:\.\d+)?)$/);
+      if (!m || Math.abs(Number(m[1])) > 90 || Math.abs(Number(m[2])) > 180) { setErr("Coordonate GPS invalide (ex: 44.4268, 26.1025)"); return; }
+      lat = Number(m[1]); lng = Number(m[2]);
+    }
     setBusy(true); setErr(null);
     const url = initial?.id ? `/api/sites/${initial.id}` : "/api/sites";
     const method = initial?.id ? "PUT" : "POST";
@@ -60,7 +70,7 @@ export default function SiteForm({
         address: address || null, hasVpnVideo,
         vpnLink: vpnLink || null, vpnUsername: vpnUsername || null, vpnNotes: vpnNotes || null,
         monitoringSchedule: monitoringSchedule || null, services: services || null,
-        sekaAccountCode: sekaAccountCode || null, notes: notes || null,
+        sekaAccountCode: sekaAccountCode || null, notes: notes || null, lat, lng,
       }),
     });
     setBusy(false);
@@ -95,6 +105,7 @@ export default function SiteForm({
             <div><Label>Cod obiectiv (unic)</Label><Input value={code} onChange={e => setCode(e.target.value)} required /></div>
             <div className="md:col-span-2"><Label>Nume obiectiv</Label><Input value={name} onChange={e => setName(e.target.value)} required /></div>
             <div className="md:col-span-2"><Label>Adresă</Label><Input value={address ?? ""} onChange={e => setAddress(e.target.value)} /></div>
+            <div className="md:col-span-2"><Label>Coordonate GPS (pentru echipaje)</Label><Input value={gps} onChange={e => setGps(e.target.value)} placeholder="ex: 44.4268, 26.1025 (click dreapta pe Google Maps)" /></div>
             <div><Label>Cod cont SEKA</Label><Input value={sekaAccountCode ?? ""} onChange={e => setSekaAccountCode(e.target.value)} placeholder="ex: A1234" /></div>
             <div><Label>Servicii (text liber)</Label><Input value={services ?? ""} onChange={e => setServices(e.target.value)} placeholder="ex: alarmă, video, intervenție" /></div>
             <div className="md:col-span-2"><Label>Program monitorizare</Label><Input value={monitoringSchedule ?? ""} onChange={e => setMonitoringSchedule(e.target.value)} placeholder="ex: 24/7 sau L-V 22:00-06:00" /></div>

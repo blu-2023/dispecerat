@@ -59,6 +59,8 @@ export async function POST(request: NextRequest) {
       monitoringSchedule,
       services,
       notes,
+      lat,
+      lng,
     } = body;
 
     if (!clientId || !name || !code) {
@@ -82,6 +84,8 @@ export async function POST(request: NextRequest) {
         monitoringSchedule,
         services,
         notes,
+        lat: typeof lat === "number" ? lat : null,
+        lng: typeof lng === "number" ? lng : null,
       },
     });
 

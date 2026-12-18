@@ -17,7 +17,7 @@ export default function MainLayout({
   const isFullscreenWall = /^\/walls\/[^/]+$/.test(pathname) && !pathname.endsWith("/edit");
 
   // Printable event report: no chrome, so "Save as PDF" prints only the report.
-  if (/^\/detections\/[^/]+\/report$/.test(pathname) || /^\/shift\/[^/]+$/.test(pathname)) {
+  if (/^\/detections\/[^/]+\/report$/.test(pathname) || /^\/shift\/[^/]+$/.test(pathname) || pathname.startsWith("/crew/")) {
     return <>{children}</>;
   }
 

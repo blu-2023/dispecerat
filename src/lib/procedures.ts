@@ -31,7 +31,7 @@ export const roleLabel = (k: string) => CONTACT_ROLES.find(r => r.key === k)?.la
 export type ProcedureStep = { text: string; contactRole?: string | null };
 export type LogEntry = {
   at: string; // ISO
-  kind: "ack" | "step" | "undo" | "call";
+  kind: "ack" | "step" | "undo" | "call" | "crew";
   step?: number;
   text: string;
   by: string | null;

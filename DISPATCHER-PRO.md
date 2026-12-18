@@ -331,6 +331,23 @@ Raportul lunar pe e-mail: destinatarii din Setări („Raport lunar de indicator
 
 După merge: `npx prisma db push` (câmp nou Organization.monthlyReportTo).
 
+## Echipaje de intervenție
+
+Pagina **Echipaje** (`/crews`): harta cu obiectivele (cu coordonate GPS) și echipajele, cine e disponibil / trimis / la obiectiv, intervențiile în curs cu timpul scurs și ora de sosire.
+
+- Coordonatele obiectivului: Obiective → editare → „Coordonate GPS” (ex. `44.4268, 26.1025`, copiate din Google Maps).
+- Echipajele le adaugă un admin. Fiecare are un link secret `/crew/<cod>`:
+  - pe telefon, pagina deschisă trimite poziția la 15 s, arată intervenția (obiectiv, adresă, buton Navigare) și butoanele „Am preluat”, „Am ajuns”, „Terminat” (cu ce au găsit);
+  - sau aplicația **Traccar Client** (protocol OsmAnd): adresa `https://<server>/api/crew/position`, identificator = codul echipajului;
+  - browserul dă locația doar pe HTTPS; pune serverul web în spatele unui reverse proxy cu certificat;
+  - cu chat Telegram (botul din Setări), echipajul primește și mesaj cu obiectivul și linkul de navigare.
+- Din alertă: „Trimite echipaj” arată echipajele, cele disponibile și mai apropiate întâi (distanță în linie dreaptă × 1,3, viteză medie `CREW_AVG_KMH`, implicit 45). Trimiterea preia și alerta.
+- Sosirea se marchează singură când echipajul trimis intră la `CREW_ARRIVE_METERS` (implicit 150 m) de obiectiv.
+- Fiecare pas (trimis, preluat, ajuns, terminat) intră în desfășurarea alertei și în raportul ei; Indicatori arată „Sosire echipaj (mediană)”.
+- Harta folosește tile-uri OpenStreetMap; pentru un server de hărți propriu: `NEXT_PUBLIC_MAP_TILES=https://…/{z}/{x}/{y}.png`.
+
+După merge: `npm install` (Leaflet) și `npx prisma db push` (modele Crew, Dispatch; Site.lat/lng).
+
 ## Tokens & securitate
 
 `.env` are:

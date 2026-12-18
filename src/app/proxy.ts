@@ -6,7 +6,9 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // Allow login page and auth API
-  if (pathname.startsWith("/login") || pathname.startsWith("/register") || pathname.startsWith("/api/auth") || pathname.startsWith("/api/register")) {
+  if (pathname.startsWith("/login") || pathname.startsWith("/register") || pathname.startsWith("/api/auth") || pathname.startsWith("/api/register") ||
+      // crew phone page and GPS: the crew token is the key
+      pathname.startsWith("/crew/") || pathname.startsWith("/api/crew/")) {
     return NextResponse.next();
   }
 

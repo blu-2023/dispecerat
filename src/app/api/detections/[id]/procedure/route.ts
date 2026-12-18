@@ -3,36 +3,15 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import {
-  doneSteps, parseLog, parseSteps, roleLabel,
+  doneSteps, roleLabel,
   type LogEntry, type ProcedureLog,
 } from "@/lib/procedures";
-import { loadContacts, loadProcedureFor } from "@/lib/procedures-db";
+import { detectionProcedure, loadContacts } from "@/lib/procedures-db";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-async function load(id: string, organizationId: string) {
-  const d = await prisma.cameraDetection.findFirst({
-    where: { id, camera: { organizationId } },
-    include: { camera: { select: { siteId: true } } },
-  });
-  if (!d) return null;
-  let log = parseLog(d.procedureLog);
-  if (!log) {
-    const p = await loadProcedureFor(organizationId, d.label, d.camera.siteId);
-    log = {
-      procedureId: p?.id ?? null,
-      name: p?.name ?? "",
-      steps: p ? parseSteps(p.steps) : [],
-      ackTargetS: p?.ackTargetS ?? 60,
-      closeTargetS: p?.closeTargetS ?? 600,
-      log: [],
-    };
-  }
-  return { d, log };
-}
-
 async function view(id: string, organizationId: string) {
-  const x = await load(id, organizationId);
+  const x = await detectionProcedure(id, organizationId);
   if (!x) return null;
   const { d, log } = x;
   const [contacts, ackBy] = await Promise.all([
@@ -70,7 +49,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
   const { id } = await params;
   const body = await request.json().catch(() => null);
   const action = body?.action;
-  const x = await load(id, user.organizationId);
+  const x = await detectionProcedure(id, user.organizationId);
   if (!x) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const { d, log } = x;
   const now = new Date();
