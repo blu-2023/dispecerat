@@ -23,6 +23,7 @@ import {
   ScanEye,
   Activity,
   RectangleHorizontal,
+  ClipboardCheck,
 } from "lucide-react";
 
 const navigation = [
@@ -31,6 +32,7 @@ const navigation = [
   { name: "Camere", href: "/cameras", icon: Video },
   { name: "Evenimente AI", href: "/detections", icon: ScanEye },
   { name: "Numere auto", href: "/plates", icon: RectangleHorizontal },
+  { name: "Predare tură", href: "/shift", icon: ClipboardCheck },
   { name: "Stare sistem", href: "/system", icon: Activity },
   { name: "NVR-uri & obiective", href: "/video-sites", icon: Camera },
   { name: "Sesizare nouă", href: "/incidents/new", icon: AlertTriangle },
