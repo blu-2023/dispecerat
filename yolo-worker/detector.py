@@ -15,6 +15,10 @@ Detection rules are the same as before this rewrite:
   * alarmType motion: alert on motion alone, no YOLO.
 Verification now reuses the camera's existing substream connection, so it no
 longer opens a second RTSP session or waits in a queue behind other cameras.
+
+Per-camera rules (rules.py): only detections whose box stands inside the
+camera's zones count, motion is measured only inside the zones, and nothing
+is analysed while the camera is outside its arming schedule.
 """
 from __future__ import annotations
 
@@ -29,6 +33,7 @@ from typing import Callable
 import cv2
 import numpy as np
 
+from rules import box_in_zones, is_armed, parse_schedule, parse_zones
 from streams import CameraReader, Frame
 
 LOG = logging.getLogger("yolo.detector")
@@ -89,6 +94,7 @@ class Box:
     cls: int
     conf: float
     area_ratio: float
+    xyxy: tuple[float, float, float, float] = (0.0, 0.0, 1.0, 1.0)  # normalized 0..1
 
 
 @dataclass
@@ -118,17 +124,43 @@ class CameraState:
     last_hit_at: float = 0.0
     last_emit: float = 0.0
     verify: Verification | None = None
+    zones: list = field(default_factory=list)
+    schedule: list = field(default_factory=list)
+    motion_mask: np.ndarray | None = None  # 90x160, True inside the zones
+    armed: bool = True
 
     @property
     def id(self) -> str:
         return self.cam["id"]
 
+    def apply_rules(self, cam: dict) -> None:
+        self.cam = cam
+        self.zones = parse_zones(cam.get("detectionZones"))
+        self.schedule = parse_schedule(cam.get("armSchedule"))
+        self.motion_mask = zone_mask(self.zones)
+        self.last_gray = None
 
-def motion_changed(gray: np.ndarray, last_gray: np.ndarray | None) -> bool:
+
+def zone_mask(zones: list, size: tuple[int, int] = (160, 90)) -> np.ndarray | None:
+    if not zones:
+        return None
+    w, h = size
+    mask = np.zeros((h, w), dtype=np.uint8)
+    for z in zones:
+        pts = np.array([[round(x * (w - 1)), round(y * (h - 1))] for x, y in z], dtype=np.int32)
+        cv2.fillPoly(mask, [pts], 1)
+    return mask.astype(bool)
+
+
+def motion_changed(gray: np.ndarray, last_gray: np.ndarray | None, mask: np.ndarray | None = None) -> bool:
+    """Fraction of changed pixels (inside the zones, if any) above the threshold."""
     if last_gray is None or last_gray.shape != gray.shape:
         return False
-    diff = cv2.absdiff(gray, last_gray)
-    return np.count_nonzero(diff > 15) / diff.size > MOTION_THRESHOLD
+    changed = cv2.absdiff(gray, last_gray) > 15
+    if mask is not None and mask.shape == changed.shape:
+        area = int(mask.sum())
+        return area > 0 and np.count_nonzero(changed & mask) / area > MOTION_THRESHOLD
+    return np.count_nonzero(changed) / changed.size > MOTION_THRESHOLD
 
 
 def small_gray(image: np.ndarray) -> np.ndarray:
@@ -169,13 +201,23 @@ class Detector(threading.Thread):
                     del self.states[cid]
                     LOG.info("stopped camera %s", cid)
             for cid, cam in wanted.items():
-                if cid in self.states:
+                st = self.states.get(cid)
+                if st is not None:
+                    # Zones / schedule edits apply without reconnecting.
+                    if (cam.get("detectionZones"), cam.get("armSchedule")) != \
+                            (st.cam.get("detectionZones"), st.cam.get("armSchedule")):
+                        st.apply_rules(cam)
+                        LOG.info("updated rules for %s: %d zone(s), %d schedule range(s)",
+                                 cid, len(st.zones), len(st.schedule))
                     continue
                 reader = self.reader_factory(cam)
                 reader.start()
                 alarm_type = (cam.get("alarmType") or "person").lower()
-                self.states[cid] = CameraState(cam=cam, reader=reader, alarm_type=alarm_type)
-                LOG.info("started camera %s (%s) alarm=%s", cid, cam.get("name", ""), alarm_type)
+                st = CameraState(cam=cam, reader=reader, alarm_type=alarm_type)
+                st.apply_rules(cam)
+                self.states[cid] = st
+                LOG.info("started camera %s (%s) alarm=%s zones=%d schedule=%d",
+                         cid, cam.get("name", ""), alarm_type, len(st.zones), len(st.schedule))
 
     def stop(self) -> None:
         self._stop.set()
@@ -201,6 +243,7 @@ class Detector(threading.Thread):
     def step(self, now: float | None = None) -> int:
         """One pass over all cameras. Returns the number of frames run through YOLO."""
         now = time.time() if now is None else now
+        local = datetime.fromtimestamp(now)
         with self._lock:
             states = list(self.states.values())
         jobs: list[tuple[CameraState, Frame, str]] = []
@@ -221,8 +264,16 @@ class Detector(threading.Thread):
                 continue
             st.last_seq = frame.seq
             st.last_sample = now
+            armed = is_armed(st.schedule, local)
+            if armed != st.armed:
+                st.armed = armed
+                st.last_gray = None  # don't compare with a frame from hours ago
+                st.consecutive_hits = 0
+                LOG.info("%s %s", st.id, "armed" if armed else "disarmed (outside schedule)")
+            if not armed:
+                continue
             gray = small_gray(frame.image)
-            moved = motion_changed(gray, st.last_gray)
+            moved = motion_changed(gray, st.last_gray, st.motion_mask)
             st.last_gray = gray
             if st.alarm_type == "motion":
                 if moved and now - st.last_emit > COOLDOWN:
@@ -268,7 +319,8 @@ class Detector(threading.Thread):
             xyxy = boxes.xyxy.cpu().numpy()
             frame_boxes = []
             for c, k, (x1, y1, x2, y2) in zip(confs, clss, xyxy):
-                frame_boxes.append(Box(int(k), float(c), max(0.0, x2 - x1) * max(0.0, y2 - y1) / area))
+                frame_boxes.append(Box(int(k), float(c), max(0.0, x2 - x1) * max(0.0, y2 - y1) / area,
+                                       (x1 / w, y1 / h, x2 / w, y2 / h)))
             out.append(frame_boxes)
         return out
 
@@ -281,6 +333,8 @@ class Detector(threading.Thread):
         for b in boxes:
             if b.cls not in wanted or b.conf < CONF:
                 continue
+            if not box_in_zones(b.xyxy, st.zones):
+                continue  # outside the camera's detection zones
             if b.area_ratio < MIN_BBOX_RATIO or b.area_ratio > MAX_BBOX_RATIO:
                 continue  # implausible size
             if b.conf > best:
@@ -316,7 +370,8 @@ class Detector(threading.Thread):
         wanted = verify_classes(st.alarm_type)
         best_cls, best_conf = None, 0.0
         for b in boxes:
-            if b.cls in wanted and b.conf >= VERIFY_HIGH_CONF and b.conf > best_conf:
+            if b.cls in wanted and b.conf >= VERIFY_HIGH_CONF and b.conf > best_conf \
+                    and box_in_zones(b.xyxy, st.zones):
                 best_cls, best_conf = b.cls, b.conf
         i = v.samples
         v.samples += 1
