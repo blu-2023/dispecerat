@@ -52,6 +52,7 @@ from detector import Detector
 from health import HealthMonitor
 from responder import Responder
 from anpr import AnprManager
+from notify import TelegramNotifier
 
 LOG = logging.getLogger("yolo")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -94,6 +95,7 @@ event_queue: "asyncio.Queue[dict]" = None
 detector: "Detector" = None
 responder: "Responder" = None
 anpr: "AnprManager" = None
+notifier: "TelegramNotifier" = None
 model = None
 
 
@@ -187,6 +189,10 @@ async def broadcaster():
         detection_id = await asyncio.to_thread(post_audit, ev)
         if detection_id:
             ev = {**ev, "detectionId": detection_id}
+        try:
+            notifier.on_alert(ev)  # phones (Telegram), in its own threads
+        except Exception as e:  # noqa: BLE001
+            LOG.warning("phone notification: %s", e)
         # PTZ to the target / talk-down, as set on the camera (own threads).
         try:
             responder.on_alert(ev)
@@ -209,6 +215,7 @@ async def reload_loop():
         if cams is not None:
             responder.set_cameras(cams)
             anpr.set_cameras(cams)
+            notifier.set_config(await asyncio.to_thread(load_notify_config), cams)
             detector.set_cameras(detection_cameras(cams))
         await asyncio.sleep(60)
 
@@ -222,6 +229,28 @@ def fetch_audio(name: str) -> bytes | None:
         LOG.warning("talk-down audio %s: HTTP %s", name, r.status_code)
     except Exception as e:  # noqa: BLE001
         LOG.warning("talk-down audio %s: %s", name, e)
+    return None
+
+
+def load_notify_config() -> dict | None:
+    try:
+        r = requests.get(f"{WEB}/api/integrations/notify-config", headers={"x-yolo-token": TOKEN}, timeout=5)
+        if r.ok:
+            return r.json()
+    except Exception as e:  # noqa: BLE001
+        LOG.warning("notify config: %s", e)
+    return None
+
+
+def decide_from_phone(detection_id: str, status: str, who: str) -> dict | None:
+    """A Telegram button: save the decision; 409 = someone already decided."""
+    try:
+        r = requests.post(f"{WEB}/api/integrations/detection-decision", headers={"x-yolo-token": TOKEN},
+                          json={"detectionId": detection_id, "status": status, "by": who}, timeout=5)
+        if r.status_code in (200, 409):
+            return r.json()
+    except Exception as e:  # noqa: BLE001
+        LOG.warning("phone decision: %s", e)
     return None
 
 
@@ -372,7 +401,7 @@ async def daily_report_loop():
 
 
 async def main():
-    global loop_ref, event_queue, model, detector, responder, anpr
+    global loop_ref, event_queue, model, detector, responder, anpr, notifier
     loop_ref = asyncio.get_running_loop()
     event_queue = asyncio.Queue()
 
@@ -386,6 +415,7 @@ async def main():
     detector.start()
     responder = Responder(detector, fetch_audio=fetch_audio, notify=push_factory())
     start_actions_server()
+    notifier = TelegramNotifier(decide_from_phone)
     anpr = AnprManager(post_plate, push_factory(), save_snapshot, clips_dir=str(CLIPS_DIR))
     anpr.start()
     start_anpr_listener()

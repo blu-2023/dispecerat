@@ -26,6 +26,10 @@ model Organization {
   dailyReportTo String?
   // Talk-down message played on camera speakers / IP horns (file in data/audio).
   talkdownAudio String?
+  // Phone notifications (Telegram): bot token from @BotFather and the chat ids
+  // (people or groups) that get the alerts, comma separated.
+  telegramBotToken String?
+  telegramChats    String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

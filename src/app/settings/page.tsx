@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSession } from "next-auth/react";
 import SettingsForm from "@/components/settings/SettingsForm";
 import TalkdownAudio from "@/components/settings/TalkdownAudio";
+import TelegramSettings from "@/components/settings/TelegramSettings";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -84,6 +85,7 @@ export default function SettingsPage() {
 
       {org && isAdmin && <SettingsForm org={org} />}
       {org && isAdmin && <TalkdownAudio initial={org.talkdownAudio} />}
+      {org && isAdmin && <TelegramSettings />}
       {org && !isAdmin && (
         <Card>
           <CardHeader><CardTitle className="text-base">Organizație</CardTitle></CardHeader>

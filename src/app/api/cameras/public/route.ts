@@ -36,16 +36,18 @@ export async function GET(request: NextRequest) {
       anprMode: true,
       anprAlert: true,
       organization: { select: { talkdownAudio: true } },
+      site: { select: { code: true, name: true } },
     },
     orderBy: [{ monitor: "asc" }, { position: "asc" }],
   });
   // Zones and schedule are stored as JSON text; the worker gets them parsed.
-  return NextResponse.json(cameras.map(({ organization, ...c }) => ({
+  return NextResponse.json(cameras.map(({ organization, site, ...c }) => ({
     ...c,
     detectionZones: parseStored(c.detectionZones),
     armSchedule: parseStored(c.armSchedule),
     advancedRules: parseStored(c.advancedRules),
     alertActions: parseStored(c.alertActions),
     talkdownAudio: organization.talkdownAudio,
+    siteName: `${site.code} · ${site.name}`,
   })));
 }
