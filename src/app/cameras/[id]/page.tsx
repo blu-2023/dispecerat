@@ -6,7 +6,7 @@ import DetectionRules from "./detection-rules";
 import AlertActionsEditor from "./alert-actions";
 import AnprSettings from "./anpr-settings";
 import { guessVendor, isVendor, type AlertActions } from "@/lib/alert-actions";
-import { parseStored, type ArmRange, type DetectionZone } from "@/lib/detection-rules";
+import { parseStored, type AdvancedRules, type ArmRange, type DetectionZone } from "@/lib/detection-rules";
 
 export const dynamic = "force-dynamic";
 
@@ -46,6 +46,7 @@ export default async function CameraEditPage({ params }: { params: Promise<{ id:
         cameraId={camera.id}
         initialZones={parseStored<DetectionZone[]>(camera.detectionZones) ?? []}
         initialSchedule={parseStored<ArmRange[]>(camera.armSchedule) ?? []}
+        initialAdvanced={parseStored<AdvancedRules>(camera.advancedRules)}
         snapshotUrl={snapName ? `/api/snapshots/${encodeURIComponent(snapName)}` : null}
         proxyBase={process.env.NEXT_PUBLIC_STREAM_PROXY || ""}
       />
