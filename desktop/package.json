@@ -28,13 +28,7 @@
     "files": [
       "main.js",
       "fallback.html",
-      {
-        "from": "../stream-proxy",
-        "to": "stream-proxy",
-        "filter": [
-          "server.js"
-        ]
-      },
+      "stream-proxy/server.js",
       "!node_modules/**/{CHANGELOG.md,README.md,readme.md,*.d.ts}"
     ],
     "win": {
@@ -76,7 +70,8 @@
     ],
     "asarUnpack": [
       "node_modules/ffmpeg-static/**"
-    ]
+    ],
+    "beforeBuild": "scripts/before-build.js"
   },
   "dependencies": {
     "ffmpeg-static": "^5.2.0",

@@ -313,9 +313,9 @@ server.on("upgrade", async (req, socket, head) => {
 
 loadCameras().finally(() => {
   server.listen(PORT, HOST, () => {
-    console.log(`[proxy] listening on http://0.0.0.0:${PORT}`);
-    console.log(`[proxy] websocket: ws://0.0.0.0:${PORT}/ws/{cameraId}`);
-    console.log(`[proxy] http:      http://0.0.0.0:${PORT}/stream/{cameraId}`);
+    console.log(`[proxy] listening on http://${HOST}:${PORT}`);
+    console.log(`[proxy] websocket: ws://${HOST}:${PORT}/ws/{cameraId}`);
+    console.log(`[proxy] http:      http://${HOST}:${PORT}/stream/{cameraId}`);
   });
 });
 
