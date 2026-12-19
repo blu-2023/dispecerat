@@ -6,6 +6,7 @@ export type SiteState = "alarm" | "fault" | "ok";
 
 export type SiteOverview = {
   id: string; code: string; name: string; client: string; address: string | null;
+  sector: string;
   state: SiteState;
   armState: string | null; armChangedAt: Date | null;
   cameras: number; online: number; offline: number; tamper: number;
@@ -24,7 +25,7 @@ export async function loadOverview(organizationId: string): Promise<SiteOverview
     prisma.site.findMany({
       where: { organizationId, active: true },
       select: {
-        id: true, code: true, name: true, address: true, armState: true, armChangedAt: true, mapImage: true,
+        id: true, code: true, name: true, address: true, sector: true, armState: true, armChangedAt: true, mapImage: true,
         client: { select: { name: true } },
         cameras: { where: { enabled: true }, select: { id: true, health: { select: { status: true } } } },
       },
@@ -63,6 +64,7 @@ export async function loadOverview(organizationId: string): Promise<SiteOverview
     const state: SiteState = open.length || inc || d ? "alarm" : offline || tamper ? "fault" : "ok";
     return {
       id: s.id, code: s.code, name: s.name, client: s.client.name, address: s.address,
+      sector: s.sector,
       state, armState: s.armState, armChangedAt: s.armChangedAt,
       cameras: s.cameras.length, online: s.cameras.length - offline - tamper, offline, tamper,
       openAlerts: open.length,

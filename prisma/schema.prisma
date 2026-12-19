@@ -143,6 +143,9 @@ model Site {
   services           String?
   notes              String?
   sekaAccountCode    String?  // cod cont SEKA pentru mapare automată alarme
+  // Sector: GAZ (SRM / SRGN) | FOTOVOLTAIC (parc PV) | ALTUL. Groups the
+  // live overview, indicators, alerts and picks the sector's procedures.
+  sector             String   @default("GAZ")
   // GPS position of the site (crew map, distance / ETA of the crews).
   lat                Float?
   lng                Float?
@@ -681,6 +684,8 @@ model Procedure {
   organizationId String
   // null = all sites
   siteId         String?
+  // null = every sector; else GAZ | FOTOVOLTAIC | ALTUL
+  sector         String?
   name           String
   // Event types, comma separated: person, vehicle, plate, loitering,
   // line_crossing, abandoned, motion, offline, tamper; "*" = any.

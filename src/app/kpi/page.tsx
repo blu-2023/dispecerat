@@ -5,10 +5,11 @@ import { USER_ADMIN_ROLES } from "@/lib/constants";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { computeKpis, monthLabel, monthRange, pct, fmtSeconds, siteColumns } from "@/lib/kpi";
 import { KpiActions } from "./client";
+import { SECTORS, normalizeSector, sectorLabel } from "@/lib/sectors";
 
 export const dynamic = "force-dynamic";
 
-type SP = { month?: string; site?: string };
+type SP = { month?: string; site?: string; sector?: string };
 
 function Tile({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
@@ -26,13 +27,20 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
   const orgId = user.organizationId;
   const sp = await searchParams;
   const { from, to, month } = monthRange(sp.month);
-  const sites = await prisma.site.findMany({ where: { organizationId: orgId, active: true }, select: { id: true, code: true, name: true }, orderBy: { code: "asc" } });
+  const sector = normalizeSector(sp.sector);
+  const allSites = await prisma.site.findMany({ where: { organizationId: orgId, active: true }, select: { id: true, code: true, name: true, sector: true }, orderBy: { code: "asc" } });
+  const sites = allSites.filter(s => !sector || s.sector === sector);
   const siteId = sites.some(s => s.id === sp.site) ? sp.site! : null;
-  const k = await computeKpis(orgId, from, to, siteId);
+  const k = await computeKpis(orgId, from, to, siteId, sector);
+  // All sites, all sectors: one row per sector that has sites, to compare gas with PV.
+  const sectorRows = !siteId && !sector
+    ? await Promise.all(SECTORS.filter(x => allSites.some(s => s.sector === x.value))
+        .map(async x => ({ sector: x.value as string, k: (await computeKpis(orgId, from, to, null, x.value)).totals })))
+    : [];
   const t = k.totals;
   const cols = siteColumns();
   const maxDay = Math.max(1, ...k.byDay.map(d => d.count));
-  const qs = new URLSearchParams({ month, ...(siteId && { site: siteId }) }).toString();
+  const qs = new URLSearchParams({ month, ...(siteId && { site: siteId }), ...(sector && { sector }) }).toString();
 
   return (
     <div className="space-y-6 max-w-7xl print:max-w-none print:text-black">
@@ -41,12 +49,16 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
         <div>
           <h1 className="text-2xl font-bold">Indicatori · {monthLabel(month)}</h1>
           <p className="text-sm text-muted-foreground">
-            {siteId ? sites.find(s => s.id === siteId)?.name : "Toate obiectivele"} · alerte, alarme false, timp de reacție, disponibilitatea camerelor.
+            {siteId ? sites.find(s => s.id === siteId)?.name : sector ? sectorLabel(sector) : "Toate obiectivele"} · alerte, alarme false, timp de reacție, disponibilitatea camerelor.
           </p>
         </div>
         <div className="no-print flex flex-wrap gap-2 items-center text-sm">
           <form className="flex gap-2 items-center">
             <input type="month" name="month" defaultValue={month} className="h-9 rounded-md border border-input bg-background px-2" />
+            <select name="sector" defaultValue={sector ?? ""} aria-label="Sector" className="h-9 rounded-md border border-input bg-background px-2">
+              <option value="">Toate sectoarele</option>
+              {SECTORS.map(x => <option key={x.value} value={x.value}>{x.label}</option>)}
+            </select>
             <select name="site" defaultValue={siteId ?? ""} className="h-9 rounded-md border border-input bg-background px-2">
               <option value="">Toate obiectivele</option>
               {sites.map(s => <option key={s.id} value={s.id}>{s.code} · {s.name}</option>)}
@@ -88,6 +100,27 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
         </CardContent>
       </Card>
 
+      {sectorRows.length > 1 && (
+        <Card>
+          <CardHeader><CardTitle className="text-base">Pe sector</CardTitle></CardHeader>
+          <CardContent className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-xs text-muted-foreground">
+                <tr><th className="text-left py-1 pr-3">Sector</th>{cols.map(c => <th key={c.head} className="text-right px-2 font-medium">{c.head}</th>)}</tr>
+              </thead>
+              <tbody className="tabular-nums">
+                {sectorRows.map(r => (
+                  <tr key={r.sector} className="border-t">
+                    <td className="py-1.5 pr-3 whitespace-nowrap"><Link href={`/kpi?month=${month}&sector=${r.sector}`} className="hover:underline">{sectorLabel(r.sector)}</Link></td>
+                    {cols.map(c => <td key={c.head} className="text-right px-2 whitespace-nowrap">{c.cell(r.k)}</td>)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </CardContent>
+        </Card>
+      )}
+
       <Card>
         <CardHeader><CardTitle className="text-base">Pe obiectiv</CardTitle></CardHeader>
         <CardContent className="overflow-x-auto">
@@ -98,7 +131,8 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
             <tbody className="tabular-nums">
               {k.sites.map(s => (
                 <tr key={s.siteId} className="border-t">
-                  <td className="py-1.5 pr-3 whitespace-nowrap"><Link href={`/kpi?month=${month}&site=${s.siteId}`} className="hover:underline">{s.code} · {s.name}</Link></td>
+                  <td className="py-1.5 pr-3 whitespace-nowrap"><Link href={`/kpi?month=${month}&site=${s.siteId}`} className="hover:underline">{s.code} · {s.name}</Link>
+                    {!sector && <span className="ml-2 text-[11px] text-muted-foreground">{sectorLabel(s.sector, true)}</span>}</td>
                   {cols.map(c => <td key={c.head} className="text-right px-2 whitespace-nowrap">{c.cell(s)}</td>)}
                 </tr>
               ))}

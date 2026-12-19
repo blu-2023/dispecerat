@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { CONTACT_ROLES, EVENT_TYPES, type ProcedureStep } from "@/lib/procedures";
+import { SECTORS } from "@/lib/sectors";
 
 type SiteOption = { id: string; label: string };
 const input = "h-9 rounded-md border border-input bg-background px-2 text-sm";
@@ -15,24 +16,25 @@ async function send(url: string, method: string, body?: unknown) {
   return out;
 }
 
-export function AddDefaults() {
+/** Adds the standard procedures of one sector (gas or photovoltaic). */
+export function AddDefaults({ sector, label }: { sector: string; label: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   return (
     <Button size="sm" variant="outline" disabled={busy} onClick={async () => {
       setBusy(true);
-      try { await send("/api/procedures", "POST", { defaults: true }); router.refresh(); } finally { setBusy(false); }
+      try { await send("/api/procedures", "POST", { defaults: true, sector }); router.refresh(); } finally { setBusy(false); }
     }}>
-      Adaugă procedurile standard
+      {label}
     </Button>
   );
 }
 
 type ProcedureValue = {
-  id?: string; name: string; siteId: string | null; triggers: string[]; steps: ProcedureStep[];
+  id?: string; name: string; siteId: string | null; sector: string | null; triggers: string[]; steps: ProcedureStep[];
   ackTargetS: number; closeTargetS: number; active: boolean;
 };
-const EMPTY: ProcedureValue = { name: "", siteId: null, triggers: ["person"], steps: [{ text: "" }], ackTargetS: 60, closeTargetS: 600, active: true };
+const EMPTY: ProcedureValue = { name: "", siteId: null, sector: null, triggers: ["person"], steps: [{ text: "" }], ackTargetS: 60, closeTargetS: 600, active: true };
 
 export function ProcedureEditor({ sites, initial }: { sites: SiteOption[]; initial?: ProcedureValue }) {
   const router = useRouter();
@@ -74,6 +76,10 @@ export function ProcedureEditor({ sites, initial }: { sites: SiteOption[]; initi
     <div className="w-full rounded border p-3 space-y-3 bg-muted/20 text-sm">
       <div className="flex flex-wrap gap-2">
         <input className={`${input} flex-1 min-w-48`} placeholder="Nume procedură" value={v.name} onChange={e => setV({ ...v, name: e.target.value })} />
+        <select className={input} value={v.sector ?? ""} onChange={e => setV({ ...v, sector: e.target.value || null })} aria-label="Sector">
+          <option value="">Toate sectoarele</option>
+          {SECTORS.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
+        </select>
         <select className={input} value={v.siteId ?? ""} onChange={e => setV({ ...v, siteId: e.target.value || null })}>
           <option value="">Toate obiectivele</option>
           {sites.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}

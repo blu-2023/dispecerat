@@ -1,3 +1,4 @@
+import { normalizeSector } from "@/lib/sectors";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getOrgId } from "@/lib/session";
@@ -61,6 +62,7 @@ export async function POST(request: NextRequest) {
       notes,
       lat,
       lng,
+      sector,
     } = body;
 
     if (!clientId || !name || !code) {
@@ -86,6 +88,7 @@ export async function POST(request: NextRequest) {
         notes,
         lat: typeof lat === "number" ? lat : null,
         lng: typeof lng === "number" ? lng : null,
+        sector: normalizeSector(sector) ?? "GAZ",
       },
     });
 
