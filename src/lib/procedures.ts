@@ -104,20 +104,25 @@ export function parseLog(s: string | null | undefined): ProcedureLog | null {
 }
 
 type ProcedureRow = {
-  id: string; siteId: string | null; name: string; triggers: string; steps: string;
+  id: string; siteId: string | null; sector?: string | null; name: string; triggers: string; steps: string;
   ackTargetS: number; closeTargetS: number; updatedAt: Date;
 };
 
 /**
- * The procedure for an event: one of the site's own first, then a general
- * one; within each, a procedure naming the type wins over a "*" one.
+ * The procedure for an event: one of the site's own first, then one of the
+ * site's sector (gas / photovoltaic), then a general one; within each, a
+ * procedure naming the type wins over a "*" one.
  */
-export function pickProcedure<T extends ProcedureRow>(list: T[], eventType: string, siteId: string | null): T | null {
+export function pickProcedure<T extends ProcedureRow>(
+  list: T[], eventType: string, siteId: string | null, sector: string | null = null
+): T | null {
   const score = (p: T) => {
     const t = parseTriggers(p.triggers);
     const exact = t.includes(eventType);
     if (!exact && !t.includes("*")) return -1;
-    return (p.siteId && p.siteId === siteId ? 2 : p.siteId ? -10 : 0) + (exact ? 1 : 0);
+    if (p.siteId && p.siteId !== siteId) return -1;
+    if (p.sector && p.sector !== sector) return -1;
+    return (p.siteId ? 4 : 0) + (p.sector ? 2 : 0) + (exact ? 1 : 0);
   };
   let best: T | null = null;
   let bestScore = -1;
@@ -153,10 +158,15 @@ export function fmtDuration(s: number | null | undefined): string {
   return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`;
 }
 
-/** Standard procedures for a gas site (SRM / SRGN); the dispatcher edits them after. */
-export const DEFAULT_PROCEDURES: { name: string; triggers: string; steps: ProcedureStep[]; ackTargetS: number; closeTargetS: number }[] = [
+type DefaultProcedure = {
+  name: string; sector: string | null; triggers: string; steps: ProcedureStep[]; ackTargetS: number; closeTargetS: number;
+};
+
+/** Standard procedures for gas sites (SRM / SRGN); the dispatcher edits them after. */
+export const DEFAULT_PROCEDURES: DefaultProcedure[] = [
   {
     name: "Intruziune în perimetru",
+    sector: "GAZ",
     triggers: "person,line_crossing,loitering",
     ackTargetS: 30, closeTargetS: 600,
     steps: [
@@ -170,6 +180,7 @@ export const DEFAULT_PROCEDURES: { name: string; triggers: string; steps: Proced
   },
   {
     name: "Vehicul în zonă / număr pe lista neagră",
+    sector: "GAZ",
     triggers: "vehicle,plate",
     ackTargetS: 60, closeTargetS: 600,
     steps: [
@@ -181,6 +192,7 @@ export const DEFAULT_PROCEDURES: { name: string; triggers: string; steps: Proced
   },
   {
     name: "Obiect abandonat",
+    sector: null,
     triggers: "abandoned",
     ackTargetS: 30, closeTargetS: 900,
     steps: [
@@ -192,6 +204,7 @@ export const DEFAULT_PROCEDURES: { name: string; triggers: string; steps: Proced
   },
   {
     name: "Alarmă centrală / ușă forțată",
+    sector: "GAZ",
     triggers: "alarm,access",
     ackTargetS: 30, closeTargetS: 900,
     steps: [
@@ -204,6 +217,7 @@ export const DEFAULT_PROCEDURES: { name: string; triggers: string; steps: Proced
   },
   {
     name: "Foc sau temperatură peste limită",
+    sector: "GAZ",
     triggers: "fire,temperature",
     ackTargetS: 20, closeTargetS: 900,
     steps: [
@@ -216,6 +230,7 @@ export const DEFAULT_PROCEDURES: { name: string; triggers: string; steps: Proced
   },
   {
     name: "Cameră căzută sau acoperită",
+    sector: null,
     triggers: "offline,tamper",
     ackTargetS: 120, closeTargetS: 1800,
     steps: [
@@ -225,3 +240,65 @@ export const DEFAULT_PROCEDURES: { name: string; triggers: string; steps: Proced
     ],
   },
 ];
+
+/** Standard procedures for photovoltaic parks: wide perimeters, cable and panel theft. */
+export const PV_PROCEDURES: DefaultProcedure[] = [
+  {
+    name: "Intruziune în parcul fotovoltaic",
+    sector: "FOTOVOLTAIC",
+    triggers: "person,line_crossing,loitering",
+    ackTargetS: 30, closeTargetS: 900,
+    steps: [
+      { text: "Localizează persoanele pe camere și pe planul parcului: lângă ce rând de panouri, invertor sau post de transformare." },
+      { text: "Urmărește-le pe PTZ și pornește avertizarea audio, dacă parcul are difuzoare." },
+      { text: "Trimite echipajul; spune-i pe ce poartă să intre și unde sunt persoanele.", contactRole: "ECHIPAJ" },
+      { text: "Furt de cabluri sau panouri în curs: anunță Poliția (112).", contactRole: "POLITIE" },
+      { text: "Anunță responsabilul parcului.", contactRole: "RESPONSABIL" },
+      { text: "Notează ce lipsește sau e tăiat (rânduri, cabluri) și concluzia echipajului." },
+    ],
+  },
+  {
+    name: "Vehicul în parc în afara programului",
+    sector: "FOTOVOLTAIC",
+    triggers: "vehicle,plate",
+    ackTargetS: 60, closeTargetS: 900,
+    steps: [
+      { text: "Verifică vehiculul: număr, câte persoane, încarcă ceva (cabluri, panouri)?" },
+      { text: "Verifică dacă e o echipă de mentenanță sau curățare programată." },
+      { text: "Dacă nu e autorizat: trimite echipajul și notează direcția de plecare.", contactRole: "ECHIPAJ" },
+      { text: "Încărcare de materiale confirmată: anunță Poliția (112) cu numărul vehiculului.", contactRole: "POLITIE" },
+      { text: "Anunță responsabilul parcului.", contactRole: "RESPONSABIL" },
+    ],
+  },
+  {
+    name: "Alarmă centrală / poartă forțată în parc",
+    sector: "FOTOVOLTAIC",
+    triggers: "alarm,access",
+    ackTargetS: 30, closeTargetS: 900,
+    steps: [
+      { text: "Verifică pe camera adusă în față și pe camerele de perimetru din aceeași zonă." },
+      { text: "Verifică dacă e personal programat în parc." },
+      { text: "Trimite echipajul de intervenție.", contactRole: "ECHIPAJ" },
+      { text: "Efracție confirmată: 112.", contactRole: "POLITIE" },
+      { text: "Anunță responsabilul parcului.", contactRole: "RESPONSABIL" },
+    ],
+  },
+  {
+    name: "Foc în parc (panouri, invertoare, vegetație)",
+    sector: "FOTOVOLTAIC",
+    triggers: "fire,temperature",
+    ackTargetS: 20, closeTargetS: 900,
+    steps: [
+      { text: "Verifică pe camera termică: panou, invertor, post de transformare sau vegetație." },
+      { text: "Foc sau fum confirmat: sună ISU (112) și spune că e parc fotovoltaic (tensiune continuă, nu se stinge cu apă).", contactRole: "POMPIERI" },
+      { text: "Anunță responsabilul parcului pentru deconectare.", contactRole: "RESPONSABIL" },
+      { text: "Echipajul rămâne la poartă și ghidează pompierii; nu intră între panouri.", contactRole: "ECHIPAJ" },
+    ],
+  },
+];
+
+export function defaultProceduresFor(sector: string | null): DefaultProcedure[] {
+  if (sector === "FOTOVOLTAIC") return PV_PROCEDURES;
+  if (sector === "GAZ") return DEFAULT_PROCEDURES;
+  return [...DEFAULT_PROCEDURES, ...PV_PROCEDURES];
+}

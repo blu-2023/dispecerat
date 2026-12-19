@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { DEFAULT_SECTOR, SECTORS } from "@/lib/sectors";
 import { useRouter } from "next/navigation";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -24,6 +25,7 @@ export type SiteFormData = {
   sekaAccountCode?: string | null;
   lat?: number | null;
   lng?: number | null;
+  sector?: string | null;
   notes?: string | null;
 };
 
@@ -47,6 +49,7 @@ export default function SiteForm({
   const [services, setServices] = useState(initial?.services ?? "");
   const [sekaAccountCode, setSekaAccountCode] = useState(initial?.sekaAccountCode ?? "");
   const [notes, setNotes] = useState(initial?.notes ?? "");
+  const [sector, setSector] = useState(initial?.sector ?? DEFAULT_SECTOR);
   const [gps, setGps] = useState(initial?.lat != null && initial?.lng != null ? `${initial.lat}, ${initial.lng}` : "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -70,7 +73,7 @@ export default function SiteForm({
         address: address || null, hasVpnVideo,
         vpnLink: vpnLink || null, vpnUsername: vpnUsername || null, vpnNotes: vpnNotes || null,
         monitoringSchedule: monitoringSchedule || null, services: services || null,
-        sekaAccountCode: sekaAccountCode || null, notes: notes || null, lat, lng,
+        sekaAccountCode: sekaAccountCode || null, notes: notes || null, lat, lng, sector,
       }),
     });
     setBusy(false);
@@ -104,7 +107,14 @@ export default function SiteForm({
             </div>
             <div><Label>Cod obiectiv (unic)</Label><Input value={code} onChange={e => setCode(e.target.value)} required /></div>
             <div className="md:col-span-2"><Label>Nume obiectiv</Label><Input value={name} onChange={e => setName(e.target.value)} required /></div>
-            <div className="md:col-span-2"><Label>Adresă</Label><Input value={address ?? ""} onChange={e => setAddress(e.target.value)} /></div>
+            <div>
+              <Label htmlFor="sector">Sector</Label>
+              <select id="sector" value={sector} onChange={e => setSector(e.target.value)}
+                className="h-9 w-full rounded-md border border-input bg-transparent px-2 text-sm">
+                {SECTORS.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
+              </select>
+            </div>
+            <div><Label>Adresă</Label><Input value={address ?? ""} onChange={e => setAddress(e.target.value)} /></div>
             <div className="md:col-span-2"><Label>Coordonate GPS (pentru echipaje)</Label><Input value={gps} onChange={e => setGps(e.target.value)} placeholder="ex: 44.4268, 26.1025 (click dreapta pe Google Maps)" /></div>
             <div><Label>Cod cont SEKA</Label><Input value={sekaAccountCode ?? ""} onChange={e => setSekaAccountCode(e.target.value)} placeholder="ex: A1234" /></div>
             <div><Label>Servicii (text liber)</Label><Input value={services ?? ""} onChange={e => setServices(e.target.value)} placeholder="ex: alarmă, video, intervenție" /></div>
