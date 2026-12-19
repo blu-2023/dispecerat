@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { getOrgId } from "@/lib/session";
 import VideoWallClient from "./client";
-import { sliceForPart } from "./layout";
+import { sliceForPart } from "./wall-layout";
 
 export const dynamic = "force-dynamic";
 
