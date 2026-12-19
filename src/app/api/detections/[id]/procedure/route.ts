@@ -20,6 +20,7 @@ async function view(id: string, organizationId: string) {
   ]);
   return {
     procedure: log,
+    sector: d.camera.site.sector,
     done: Object.fromEntries(doneSteps(log)),
     contacts: contacts.map(c => ({ id: c.id, role: c.role, roleLabel: roleLabel(c.role), name: c.name, phone: c.phone, notes: c.notes, site: !!c.siteId })),
     createdAt: d.createdAt,

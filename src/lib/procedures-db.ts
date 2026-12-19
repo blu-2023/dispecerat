@@ -1,3 +1,4 @@
+import { normalizeSector } from "./sectors";
 import { prisma } from "@/lib/prisma";
 import {
   eventTypeOf, normalizeRole, normalizeSteps, normalizeTriggers, parseLog, parseSteps, pickProcedure,
@@ -7,10 +8,15 @@ import {
 // Server-side: procedures and contacts from the database, request validation.
 
 export async function loadProcedureFor(organizationId: string, label: string, siteId: string) {
+  const site = await prisma.site.findUnique({ where: { id: siteId }, select: { sector: true } });
+  const sector = site?.sector ?? null;
   const list = await prisma.procedure.findMany({
-    where: { organizationId, active: true, OR: [{ siteId: null }, { siteId }] },
+    where: {
+      organizationId, active: true,
+      AND: [{ OR: [{ siteId: null }, { siteId }] }, { OR: [{ sector: null }, ...(sector ? [{ sector }] : [])] }],
+    },
   });
-  return pickProcedure(list, eventTypeOf(label), siteId);
+  return pickProcedure(list, eventTypeOf(label), siteId, sector);
 }
 
 export async function loadContacts(organizationId: string, siteId: string | null) {
@@ -24,7 +30,7 @@ export async function loadContacts(organizationId: string, siteId: string | null
 export async function detectionProcedure(id: string, organizationId: string) {
   const d = await prisma.cameraDetection.findFirst({
     where: { id, camera: { organizationId } },
-    include: { camera: { select: { siteId: true } } },
+    include: { camera: { select: { siteId: true, site: { select: { sector: true } } } } },
   });
   if (!d) return null;
   let log = parseLog(d.procedureLog);
@@ -67,6 +73,7 @@ export async function validateProcedure(body: Record<string, unknown> | null, or
   return {
     name,
     siteId,
+    sector: normalizeSector(body?.sector),
     triggers: normalizeTriggers(body?.triggers),
     steps: JSON.stringify(normalizeSteps(body?.steps)),
     ackTargetS: seconds(body?.ackTargetS, 60),

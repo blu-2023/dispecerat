@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DETECTION_STATUSES, STATUS_LABEL, detectionText, isDetectionStatus, type DetectionStatus } from "@/lib/detection-rules";
 import DetectionsTable, { type DetectionRow } from "./client";
 import SendDailyReport from "./send-daily";
+import { SECTORS, normalizeSector } from "@/lib/sectors";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,7 @@ const PERIODS = [
   { days: 30, label: "30 zile" },
 ];
 
-type SP = { days?: string; status?: string; camera?: string; site?: string; type?: string; q?: string; from?: string; to?: string };
+type SP = { days?: string; status?: string; camera?: string; site?: string; sector?: string; type?: string; q?: string; from?: string; to?: string };
 
 // Event types for the search ("vehicle" covers every vehicle label).
 const TYPES: { value: string; label: string; labels: string[] }[] = [
@@ -55,10 +56,11 @@ export default async function DetectionsPage({ searchParams }: { searchParams: P
   const since = from ?? daysAgo(days);
   const type = TYPES.find(t => t.value === sp.type);
   const q = (sp.q ?? "").trim().slice(0, 100);
-  const custom = Boolean(from || to || type || q || sp.site);
+  const sector = normalizeSector(sp.sector);
+  const custom = Boolean(from || to || type || q || sp.site || sector);
 
   const base = {
-    camera: { organizationId: orgId, ...(sp.site && { siteId: sp.site }) },
+    camera: { organizationId: orgId, ...(sp.site && { siteId: sp.site }), ...(sector && { site: { sector } }) },
     createdAt: { gte: since, ...(to && { lte: to }) },
     ...(type && { label: { in: type.labels } }),
     ...(q && { OR: [{ detail: { contains: q } }, { note: { contains: q } }, { camera: { name: { contains: q } } }] }),
@@ -160,6 +162,13 @@ export default async function DetectionsPage({ searchParams }: { searchParams: P
           <select name="type" defaultValue={type?.value ?? ""} className="h-9 rounded-md border border-input bg-background px-2">
             <option value="">toate</option>
             {TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+          </select>
+        </label>
+        <label className="space-y-1">
+          <div className="text-xs text-muted-foreground">Sector</div>
+          <select name="sector" defaultValue={sector ?? ""} className="h-9 rounded-md border border-input bg-background px-2">
+            <option value="">toate</option>
+            {SECTORS.map(x => <option key={x.value} value={x.value}>{x.short}</option>)}
           </select>
         </label>
         <label className="space-y-1">

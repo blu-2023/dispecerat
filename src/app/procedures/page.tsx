@@ -4,6 +4,7 @@ import { USER_ADMIN_ROLES } from "@/lib/constants";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EVENT_TYPES, parseSteps, parseTriggers, roleLabel } from "@/lib/procedures";
 import { ProcedureEditor, ContactEditor, AddDefaults } from "./client";
+import { SECTOR_BADGE, sectorLabel } from "@/lib/sectors";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,7 @@ export default async function ProceduresPage() {
   const orgId = user.organizationId;
   const canEdit = USER_ADMIN_ROLES.includes(user.role);
   const [procedures, contacts, sites] = await Promise.all([
-    prisma.procedure.findMany({ where: { organizationId: orgId }, include: { site: { select: { code: true, name: true } } }, orderBy: [{ siteId: "asc" }, { name: "asc" }] }),
+    prisma.procedure.findMany({ where: { organizationId: orgId }, include: { site: { select: { code: true, name: true } } }, orderBy: [{ sector: "asc" }, { siteId: "asc" }, { name: "asc" }] }),
     prisma.emergencyContact.findMany({ where: { organizationId: orgId }, include: { site: { select: { code: true, name: true } } }, orderBy: [{ siteId: "asc" }, { position: "asc" }, { createdAt: "asc" }] }),
     prisma.site.findMany({ where: { organizationId: orgId, active: true }, select: { id: true, code: true, name: true }, orderBy: { code: "asc" } }),
   ]);
@@ -26,7 +27,8 @@ export default async function ProceduresPage() {
         <h1 className="text-2xl font-bold">Proceduri și telefoane de urgență</h1>
         <p className="text-sm text-muted-foreground">
           Ce face dispecerul la fiecare tip de alertă. Procedura apare în alertă, cu pașii de bifat, telefoanele de sunat
-          și cronometrul de reacție. O procedură a obiectivului are prioritate față de una generală.
+          și cronometrul de reacție. Ordinea de prioritate: procedura obiectivului, apoi cea a sectorului (gaze sau
+          fotovoltaic), apoi cea generală.
           {!canEdit && " Doar administratorii le pot modifica."}
         </p>
       </div>
@@ -35,21 +37,29 @@ export default async function ProceduresPage() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between gap-2">
             <CardTitle className="text-base">Proceduri ({procedures.length})</CardTitle>
-            {canEdit && !procedures.length && <AddDefaults />}
+            {canEdit && (
+              <div className="flex flex-wrap gap-2">
+                {!procedures.some(p => p.sector === "GAZ") && <AddDefaults sector="GAZ" label="+ Standard gaze" />}
+                {!procedures.some(p => p.sector === "FOTOVOLTAIC") && <AddDefaults sector="FOTOVOLTAIC" label="+ Standard fotovoltaic" />}
+              </div>
+            )}
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
             {procedures.map(p => (
               <div key={p.id} className={`rounded border p-3 ${p.active ? "" : "opacity-50"}`}>
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="font-semibold">{p.name}</div>
+                    <div className="font-semibold flex items-center gap-2">
+                      {p.name}
+                      {p.sector && <span className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${SECTOR_BADGE[p.sector] ?? ""}`}>{sectorLabel(p.sector, true)}</span>}
+                    </div>
                     <div className="text-xs text-muted-foreground">
                       {parseTriggers(p.triggers).map(typeLabel).join(", ")} · {p.site ? `${p.site.code} · ${p.site.name}` : "toate obiectivele"}
                       {" · "}preluare ≤ {p.ackTargetS} s · rezolvare ≤ {Math.round(p.closeTargetS / 60)} min
                     </div>
                   </div>
                   {canEdit && <ProcedureEditor sites={siteOptions} initial={{
-                    id: p.id, name: p.name, siteId: p.siteId, triggers: parseTriggers(p.triggers), steps: parseSteps(p.steps),
+                    id: p.id, name: p.name, siteId: p.siteId, sector: p.sector, triggers: parseTriggers(p.triggers), steps: parseSteps(p.steps),
                     ackTargetS: p.ackTargetS, closeTargetS: p.closeTargetS, active: p.active,
                   }} />}
                 </div>
@@ -60,7 +70,7 @@ export default async function ProceduresPage() {
                 </ol>
               </div>
             ))}
-            {!procedures.length && <div className="text-muted-foreground italic">Nicio procedură. Pornește de la cele standard pentru stații gaz și modifică-le.</div>}
+            {!procedures.length && <div className="text-muted-foreground italic">Nicio procedură. Pornește de la cele standard pentru gaze sau parcuri fotovoltaice și modifică-le.</div>}
             {canEdit && <ProcedureEditor sites={siteOptions} />}
           </CardContent>
         </Card>

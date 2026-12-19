@@ -1,3 +1,4 @@
+import { normalizeSector } from "@/lib/sectors";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getOrgId } from "@/lib/session";
@@ -41,6 +42,7 @@ export async function PUT(
       return NextResponse.json({ error: "Site not found" }, { status: 404 });
     }
 
+    if ("sector" in body) body.sector = normalizeSector(body.sector) ?? "GAZ";
     const site = await prisma.site.update({
       where: { id },
       data: body,

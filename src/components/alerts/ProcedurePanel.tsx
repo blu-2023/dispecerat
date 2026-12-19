@@ -1,5 +1,6 @@
 "use client";
 
+import { SECTOR_BADGE, sectorLabel } from "@/lib/sectors";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Phone, Check, Timer } from "lucide-react";
@@ -8,6 +9,7 @@ import { fmtDuration, type ProcedureLog, type LogEntry } from "@/lib/procedures"
 type Contact = { id: string; role: string; roleLabel: string; name: string; phone: string; notes: string | null; site: boolean };
 type View = {
   procedure: ProcedureLog;
+  sector?: string;
   done: Record<string, LogEntry>;
   contacts: Contact[];
   createdAt: string;
@@ -120,6 +122,7 @@ export default function ProcedurePanel({ detectionId, dark = true }: { detection
       {p.steps.length ? (
         <div>
           <div className={`mb-1 ${muted}`}>
+            {v.sector && <span className={`mr-1.5 rounded px-1.5 py-0.5 text-[11px] font-medium ${SECTOR_BADGE[v.sector] ?? ""}`}>{sectorLabel(v.sector, true)}</span>}
             Procedură: <span className="font-semibold">{p.name}</span> ({doneCount}/{p.steps.length})
           </div>
           <ol className="space-y-1">

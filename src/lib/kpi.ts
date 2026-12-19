@@ -1,3 +1,4 @@
+import { sectorLabel } from "./sectors";
 // Monthly indicators for the dispatch center, per site: alerts and how they
 // were decided, reaction times against the procedure targets, camera
 // availability, alarm-panel events and incidents. Used by /kpi and by the
@@ -18,6 +19,7 @@ export type SiteKpi = {
   siteId: string;
   code: string;
   name: string;
+  sector?: string;
   alerts: number;
   confirmed: number;
   falseAlarm: number;
@@ -37,7 +39,7 @@ export type SiteKpi = {
 export type Kpis = {
   from: Date;
   to: Date;
-  totals: Omit<SiteKpi, "siteId" | "code" | "name">;
+  totals: Omit<SiteKpi, "siteId" | "code" | "name" | "sector">;
   sites: SiteKpi[];
   byType: { type: string; label: string; count: number; falseAlarm: number }[];
   byDay: { day: string; count: number }[];
@@ -94,11 +96,13 @@ export function downtimeMinutes(
   return out;
 }
 
-export async function computeKpis(organizationId: string, from: Date, to: Date, siteId?: string | null): Promise<Kpis> {
-  const siteFilter = siteId ? { id: siteId } : {};
+export async function computeKpis(
+  organizationId: string, from: Date, to: Date, siteId?: string | null, sector?: string | null
+): Promise<Kpis> {
+  const siteFilter = { ...(siteId && { id: siteId }), ...(sector && { sector }) };
   const sites = await prisma.site.findMany({
     where: { organizationId, active: true, ...siteFilter },
-    select: { id: true, code: true, name: true, cameras: { select: { id: true, enabled: true } } },
+    select: { id: true, code: true, name: true, sector: true, cameras: { select: { id: true, enabled: true } } },
     orderBy: { code: "asc" },
   });
   const siteIds = sites.map(s => s.id);
@@ -203,7 +207,7 @@ export async function computeKpis(organizationId: string, from: Date, to: Date, 
   };
 
   const siteRows: SiteKpi[] = sites.map(s => ({
-    siteId: s.id, code: s.code, name: s.name,
+    siteId: s.id, code: s.code, name: s.name, sector: s.sector,
     ...finish(perSite.get(s.id)!, liveCams(s), alarmBy.get(s.id) ?? 0, incidentBy.get(s.id) ?? 0, arriveBy.get(s.id) ?? []),
   }));
 
@@ -235,7 +239,7 @@ export function monthLabel(month: string) {
 }
 
 /** Rows for the per-site table: same columns on the page, in the e-mail and the CSV. */
-export function siteColumns(): { head: string; cell: (s: Omit<SiteKpi, "siteId" | "code" | "name">) => string }[] {
+export function siteColumns(): { head: string; cell: (s: Omit<SiteKpi, "siteId" | "code" | "name" | "sector">) => string }[] {
   return [
     { head: "Alerte", cell: s => String(s.alerts) },
     { head: "Confirmate", cell: s => String(s.confirmed) },
@@ -256,8 +260,8 @@ export function siteColumns(): { head: string; cell: (s: Omit<SiteKpi, "siteId" 
 export function kpiCsv(k: Kpis): string {
   const cols = siteColumns();
   const q = (v: string) => `"${v.replace(/"/g, '""')}"`;
-  const lines = [["Cod", "Obiectiv", ...cols.map(c => c.head)].map(q).join(";")];
-  for (const s of k.sites) lines.push([s.code, s.name, ...cols.map(c => c.cell(s))].map(q).join(";"));
+  const lines = [["Cod", "Obiectiv", "Sector", ...cols.map(c => c.head)].map(q).join(";")];
+  for (const s of k.sites) lines.push([s.code, s.name, sectorLabel(s.sector, true), ...cols.map(c => c.cell(s))].map(q).join(";"));
   lines.push(["", "TOTAL", ...cols.map(c => c.cell(k.totals))].map(q).join(";"));
   return "\uFEFF" + lines.join("\r\n") + "\r\n";
 }

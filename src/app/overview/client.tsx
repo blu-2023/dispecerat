@@ -3,9 +3,11 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { detectionText } from "@/lib/detection-rules";
+import { SECTORS, SECTOR_BADGE, sectorLabel } from "@/lib/sectors";
 
 type Site = {
   id: string; code: string; name: string; client: string; address: string | null;
+  sector: string;
   state: "alarm" | "fault" | "ok";
   armState: string | null; armChangedAt: string | null;
   cameras: number; online: number; offline: number; tamper: number;
@@ -26,8 +28,9 @@ function ago(iso: string, now: number) {
   return m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h ${m % 60} min` : new Date(iso).toLocaleDateString("ro-RO");
 }
 
-export default function OverviewLive({ initial }: { initial: Site[] }) {
+export default function OverviewLive({ initial, initialSector }: { initial: Site[]; initialSector: string | null }) {
   const [sites, setSites] = useState<Site[]>(initial);
+  const [sector, setSector] = useState<string | null>(initialSector);
   const [now, setNow] = useState(() => Date.now());
   const [q, setQ] = useState("");
   const [onlyProblems, setOnlyProblems] = useState(false);
@@ -44,12 +47,24 @@ export default function OverviewLive({ initial }: { initial: Site[] }) {
     return () => clearInterval(t);
   }, []);
 
+  const inSector = useMemo(() => sites.filter(x => !sector || x.sector === sector), [sites, sector]);
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
-    return sites.filter(x => (!onlyProblems || x.state !== "ok") &&
+    return inSector.filter(x => (!onlyProblems || x.state !== "ok") &&
       (!s || `${x.code} ${x.name} ${x.client} ${x.address ?? ""}`.toLowerCase().includes(s)));
-  }, [sites, q, onlyProblems]);
-  const count = (st: Site["state"]) => sites.filter(x => x.state === st).length;
+  }, [inSector, q, onlyProblems]);
+  const count = (st: Site["state"]) => inSector.filter(x => x.state === st).length;
+  // With "all sectors", one block per sector that has sites.
+  const groups = sector
+    ? [{ key: sector, sites: shown }]
+    : SECTORS.map(x => ({ key: x.value as string, sites: shown.filter(s => s.sector === x.value) })).filter(g => g.sites.length);
+
+  function pickSector(v: string | null) {
+    setSector(v);
+    const url = new URL(window.location.href);
+    if (v) url.searchParams.set("sector", v); else url.searchParams.delete("sector");
+    window.history.replaceState(null, "", url);
+  }
 
   return (
     <div className="space-y-4">
@@ -67,8 +82,25 @@ export default function OverviewLive({ initial }: { initial: Site[] }) {
         </div>
       </div>
 
+      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Sector">
+        {[{ value: null as string | null, label: "Toate sectoarele" }, ...SECTORS.map(x => ({ value: x.value as string | null, label: x.label }))].map(t => {
+          const n = sites.filter(x => !t.value || x.sector === t.value);
+          const alarms = n.filter(x => x.state === "alarm").length;
+          return (
+            <button key={t.value ?? "all"} role="tab" aria-selected={sector === t.value} onClick={() => pickSector(t.value)}
+              className={`rounded-md border px-3 py-1.5 text-sm ${sector === t.value ? "border-blue-500 bg-blue-600 text-white" : "hover:bg-muted"}`}>
+              {t.label} <span className="opacity-75">({n.length})</span>
+              {alarms > 0 && <span className="ml-1.5 rounded bg-red-600 px-1.5 text-xs text-white">{alarms} alarmă</span>}
+            </button>
+          );
+        })}
+      </div>
+
+      {groups.map(g => (
+      <section key={g.key} className="space-y-2">
+        {!sector && <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">{sectorLabel(g.key)} · {g.sites.length}</h2>}
       <div className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(260px,1fr))]">
-        {shown.map(s => {
+        {g.sites.map(s => {
           const st = STATE[s.state];
           return (
             <div key={s.id} className={`rounded-lg border-2 p-3 space-y-2 ${st.box}`}>
@@ -82,6 +114,7 @@ export default function OverviewLive({ initial }: { initial: Site[] }) {
                 </span>
               </div>
               <div className="flex flex-wrap gap-1.5 text-[11px]">
+                <span className={`rounded px-1.5 py-0.5 ${SECTOR_BADGE[s.sector] ?? ""}`}>{sectorLabel(s.sector, true)}</span>
                 <span className={`rounded px-1.5 py-0.5 text-white ${s.armState === "ARMED" ? "bg-red-700" : s.armState === "DISARMED" ? "bg-green-700" : "bg-neutral-600"}`}
                   title={hydrated && s.armChangedAt ? `din ${new Date(s.armChangedAt).toLocaleString("ro-RO")}` : undefined}>
                   {s.armState === "ARMED" ? "armat" : s.armState === "DISARMED" ? "dezarmat" : "centrală ?"}
@@ -109,8 +142,10 @@ export default function OverviewLive({ initial }: { initial: Site[] }) {
             </div>
           );
         })}
-        {!shown.length && <div className="text-muted-foreground italic">Niciun obiectiv{onlyProblems ? " cu probleme" : ""}.</div>}
       </div>
+      </section>
+      ))}
+      {!shown.length && <div className="text-muted-foreground italic">Niciun obiectiv{onlyProblems ? " cu probleme" : ""}{sector ? ` în sectorul ${sectorLabel(sector).toLowerCase()}` : ""}.</div>}
     </div>
   );
 }

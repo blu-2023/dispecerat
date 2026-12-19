@@ -465,6 +465,22 @@ După merge: `npm install` (`qrcode`) și `npx prisma db push`. Sesiunile vechi 
 
 Ce rămâne la operator: semnalizarea camerelor, DPIA, registrul de prelucrări, contractul de împuternicire cu ENGIE.
 
+## Sectoare: gaze și parcuri fotovoltaice
+
+Fiecare obiectiv are un **sector**: Gaze (SRM / SRGN), Parc fotovoltaic sau Alte obiective. Se alege în formularul obiectivului; implicit e Gaze.
+
+- **Obiective live**: file pe sector, cu numărul de obiective și de alarme. Pe „Toate sectoarele”, obiectivele sunt grupate pe sector. Linkul păstrează sectorul (`/overview?sector=FOTOVOLTAIC`), ca un monitor să rămână pe un singur sector.
+- **Indicatori**: filtru pe sector și tabel „Pe sector”, ca să compari gazele cu parcurile. CSV-ul are coloana Sector (`/api/kpi?sector=…`).
+- **Evenimente AI**: filtru pe sector.
+- **Alertă**: sectorul apare lângă procedură.
+- **Proceduri pe sector**:
+  - Ordinea de prioritate: procedura obiectivului, apoi cea a sectorului, apoi cea generală.
+  - Butoanele „+ Standard gaze” și „+ Standard fotovoltaic” adaugă setul sectorului.
+  - Setul fotovoltaic acoperă: intruziune și furt de cabluri sau panouri, vehicul în afara programului, poartă forțată, foc la panouri, invertoare sau vegetație (atenție la tensiunea continuă).
+  - Procedurile adăugate înainte de această versiune rămân generale. Le poți pune pe sectorul Gaze din „modifică”.
+
+După merge: `npx prisma db push` (câmpurile noi `Site.sector` și `Procedure.sector`).
+
 ## Tokens & securitate
 
 `.env` are:
