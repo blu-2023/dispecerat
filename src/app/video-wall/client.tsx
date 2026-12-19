@@ -1,26 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Script from "next/script";
+import FocusView, { type FocusTarget } from "./focus-view";
+import { createLivePlayer, proxyWsUrl, resolveProxyBase, type MpegtsPlayer } from "./stream";
 
 type Camera = { id: string; name: string; position: number; monitor: number; siteLabel: string };
 type AlertState = { id: string; until: number; label: string };
-
-type MpegtsPlayer = {
-  attachMediaElement(el: HTMLVideoElement): void;
-  load(): void;
-  play(): Promise<void>;
-  destroy(): void;
-  on(ev: string, cb: (...args: unknown[]) => void): void;
-};
-declare global {
-  interface Window {
-    mpegts?: {
-      isSupported(): boolean;
-      createPlayer(media: { type: string; isLive: boolean; url: string }, config?: Record<string, unknown>): MpegtsPlayer;
-    };
-  }
-}
 
 export default function VideoWallClient({
   cameras, cols, rows, proxyBase,
@@ -32,22 +18,21 @@ export default function VideoWallClient({
   const [alerts, setAlerts] = useState<Record<string, AlertState>>({});
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [libReady, setLibReady] = useState(false);
+  const [focus, setFocus] = useState<FocusTarget | null>(null);
+  // null until the browser has read ?proxy= / localStorage, so players
+  // don't first connect to the server's proxy and then reconnect locally.
+  const [proxy, setProxy] = useState<string | null>(null);
+  useEffect(() => { setProxy(resolveProxyBase(proxyBase)); }, [proxyBase]);
+  const camerasRef = useRef(cameras);
+  useEffect(() => { camerasRef.current = cameras; }, [cameras]);
+  const closeFocus = useCallback(() => setFocus(null), []);
 
-  function proxyUrl(cameraId: string) {
-    let host: string;
-    if (proxyBase) {
-      try { host = new URL(proxyBase).host; }
-      catch { host = `${window.location.hostname}:4011`; }
-    } else {
-      host = `${window.location.hostname}:4011`;
-    }
-    const wsScheme = window.location.protocol === "https:" ? "wss" : "ws";
-    // mode=wall → proxy uses smaller scale / fps / bitrate (better for many tiles)
-    return `${wsScheme}://${host}/ws/${encodeURIComponent(cameraId)}?mode=wall`;
+  function openFocus(cam: Camera, alertLabel?: string) {
+    setFocus({ cameraId: cam.id, name: cam.name, siteLabel: cam.siteLabel, alertLabel, since: Date.now() });
   }
 
   useEffect(() => {
-    if (!libReady) return;
+    if (!libReady || proxy === null) return;
     if (!window.mpegts?.isSupported()) return;
 
     const timeouts: ReturnType<typeof setTimeout>[] = [];
@@ -63,18 +48,9 @@ export default function VideoWallClient({
       if (playersRef.current[c.id]) return; // already running
 
       try {
-        const player = window.mpegts!.createPlayer(
-          { type: "mpegts", isLive: true, url: proxyUrl(c.id) },
-          {
-            enableWorker: true,
-            enableStashBuffer: false,
-            stashInitialSize: 64,
-            liveBufferLatencyChasing: true,
-            liveBufferLatencyMaxLatency: 3.0,
-            liveBufferLatencyMinRemain: 0.5,
-            autoCleanupSourceBuffer: true,
-          }
-        );
+        // mode=wall → camera substream, small tiles
+        const player = createLivePlayer(proxyWsUrl(proxy!, c.id, "wall"));
+        if (!player) return;
         player.attachMediaElement(video);
         player.load();
         player.play().catch(() => {});
@@ -107,7 +83,7 @@ export default function VideoWallClient({
       playersRef.current = {};
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [libReady, cameras.length]);
+  }, [libReady, cameras.length, proxy]);
 
   // YOLO alert WebSocket
   useEffect(() => {
@@ -123,10 +99,15 @@ export default function VideoWallClient({
         try {
           const data = JSON.parse(ev.data);
           if (!data?.cameraId) return;
+          const label = data.label || "persoană";
           setAlerts((prev) => ({
             ...prev,
-            [data.cameraId]: { id: data.cameraId, until: Date.now() + 6000, label: data.label || "persoană" },
+            [data.cameraId]: { id: data.cameraId, until: Date.now() + 6000, label },
           }));
+          // Bring the camera to the front in HD, if it is on this monitor's
+          // wall. The newest alert wins; the operator closes it with Esc.
+          const cam = camerasRef.current.find((c) => c.id === data.cameraId);
+          if (cam) openFocus(cam, label);
           try { if (audioRef.current) { audioRef.current.currentTime = 0; audioRef.current.play().catch(() => {}); } } catch {}
         } catch {}
       };
@@ -158,7 +139,12 @@ export default function VideoWallClient({
         {tiles.map((cam, idx) => {
           const alerted = cam && alerts[cam.id]?.until > Date.now();
           return (
-            <div key={idx} className="relative overflow-hidden bg-neutral-900" style={alerted ? { outline: "3px solid #dc2626", outlineOffset: -3, animation: "wallpulse 1s infinite" } : undefined}>
+            <div
+              key={idx}
+              className="relative overflow-hidden bg-neutral-900"
+              onDoubleClick={cam ? () => openFocus(cam) : undefined}
+              title={cam ? "Dublu-click: cameră pe tot ecranul (HD)" : undefined}
+              style={alerted ? { outline: "3px solid #dc2626", outlineOffset: -3, animation: "wallpulse 1s infinite" } : undefined}>
               {cam ? (
                 <>
                   <video
@@ -191,6 +177,7 @@ export default function VideoWallClient({
             </div>
           );
         })}
+        {focus && proxy !== null && <FocusView key={focus.cameraId} target={focus} proxyBase={proxy} onClose={closeFocus} />}
         <button
           onClick={() => history.back()}
           className="fixed top-2 right-2 z-20 px-2 py-1 text-xs bg-neutral-800/80 text-white rounded hover:bg-neutral-700"
