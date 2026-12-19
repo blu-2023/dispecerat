@@ -1,6 +1,6 @@
 {
   "name": "dispecerat-desktop",
-  "version": "0.2.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Aplicație desktop Dispecerat — Interguard Group",
   "author": "Interguard Group",
@@ -22,15 +22,25 @@
   "build": {
     "appId": "ro.interguard.dispecerat",
     "productName": "Dispecerat",
-    "directories": { "output": "dist" },
+    "directories": {
+      "output": "dist"
+    },
     "files": [
       "main.js",
       "recorder.js",
       "fallback.html",
+      "stream-proxy/server.js",
       "!node_modules/**/{CHANGELOG.md,README.md,readme.md,*.d.ts}"
     ],
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "artifactName": "Dispecerat-Setup-${version}.${ext}"
     },
     "nsis": {
@@ -43,10 +53,29 @@
       "license": null
     },
     "linux": {
-      "target": [{ "target": "AppImage", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "artifactName": "Dispecerat-${version}.${ext}",
       "category": "Office"
     },
-    "publish": [{ "provider": "github" }]
+    "publish": [
+      {
+        "provider": "github"
+      }
+    ],
+    "asarUnpack": [
+      "node_modules/ffmpeg-static/**"
+    ],
+    "beforeBuild": "scripts/before-build.js"
+  },
+  "dependencies": {
+    "ffmpeg-static": "^5.2.0",
+    "ws": "^8.20.1"
   }
 }

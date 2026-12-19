@@ -75,6 +75,43 @@ Acces în browser: **http://192.168.1.100:3000**
 În Electron: meniu **„Video Wall" → „Deschide pe toate monitoarele"** (Ctrl+Shift+W).
 Fiecare display primește o fereastră fullscreen care arată camerele cu `monitor=index`.
 
+## Video pe fiecare PC (fără re-codare pe server)
+
+Înainte, serverul re-coda fiecare cameră cu libx264 și trimitea tot video-ul
+prin el, de aceea wall-ul mergea greu și făcea stop-cadru.
+
+Acum:
+
+- **Aplicația desktop pornește proxy-ul local** (`stream-proxy`, pe `127.0.0.1:4011`)
+  pe fiecare PC de dispecerat. Video-ul merge direct cameră → PC. Serverul dă doar
+  lista de camere (`/api/cameras/public`), alertele și rapoartele.
+  Dezactivare (comportamentul vechi): `LOCAL_STREAM_PROXY=0`.
+- **Fără re-codare**: fluxurile H.264 sunt copiate așa cum vin de la cameră
+  (`STREAM_COPY=1`, implicit) și sunt decodate de placa video a PC-ului, în Chromium.
+  Camerele H.265 sunt detectate automat și re-codate în H.264 (browserul nu le poate reda).
+- **Substream în wall**: pentru tile-uri, proxy-ul cere automat fluxul mic al camerei
+  (Hikvision `.../Channels/101` → `102`, Dahua `subtype=0` → `1`,
+  Axis `resolution=640x360`). Dezactivare: `STREAM_WALL_SUBSTREAM=0`.
+- **Moduri de flux**: `wall` (tile), `focus` (o cameră în HD), `default`. Fiecare mod
+  are procesul lui, deci camera din față nu mai primește fluxul mic al wall-ului.
+- ffmpeg vine împreună cu aplicația desktop (`ffmpeg-static`).
+
+## Layout 16 / 32 / 48 / 64 pe 2 monitoare
+
+- În editorul peretelui: butoane „16 / 32 / 48 / 64 camere”, care setează grila
+  **per monitor**: 4×2, 4×4, 6×4, 8×4.
+- În aplicația desktop: „Pereți video” → perete → **„Deschide pe toate monitoarele”**
+  (Ctrl+Shift+W pentru primul perete). Monitorul principal arată camerele 1..N,
+  următorul monitor camerele N+1..2N.
+- Manual: `/walls/{id}?part=0&parts=2` și `/walls/{id}?part=1&parts=2`.
+
+## Camera în față (HD)
+
+- **Dublu-click** pe un tile → camera pe tot ecranul, pe fluxul HD (`mode=focus`).
+- **La alertă YOLO** camera e adusă automat în față pe monitorul unde se află,
+  cu chenar roșu, eticheta detecției și ora. Ultima alertă are prioritate.
+- **Esc**, dublu-click sau „✕ Înapoi la perete” → înapoi la wall.
+
 ## YOLO worker — comportament
 
 Detecția rulează **doar pe server**, pe placa lui video. PC-urile nu mai primesc
